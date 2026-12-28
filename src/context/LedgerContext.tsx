@@ -9,22 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut as firebaseSignOut,
-  User,
-} from "firebase/auth";
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  onSnapshot,
-  setDoc,
-  writeBatch,
-} from "firebase/firestore";
-import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase";
+
 import { computeJobFinancials, isBudgetRulesValid } from "@/lib/calculations";
 import { todayDateKey } from "@/lib/format";
 import { createDefaultSettings, createSeedDataset } from "@/lib/seed";
@@ -44,7 +29,7 @@ import { computeWarrantyExpiresAt } from "@/lib/warranty";
 
 const STORAGE_KEY = "mobile_doctor_ledger_v1";
 
-export type AuthMode = "local-preview" | "firebase";
+export type AuthMode = "vps-server" | "local-preview";
 export type AuthStatus =
   | "loading"
   | "authenticated"
@@ -99,7 +84,8 @@ interface LedgerContextValue {
   userName: string | null;
   previewLocked: boolean;
   setPreviewLocked: (locked: boolean) => void;
-  signInWithGoogle: () => Promise<void>;
+  signInWithPassword: (password: string) => Promise<boolean>;
+  passwordConfigured: boolean;
   signOutOwner: () => Promise<void>;
   syncStatus: "local" | "synced" | "syncing" | "error";
   toast: { message: string; kind: "success" | "error" | "info" } | null;
@@ -168,277 +154,194 @@ function loadLocalState(): StoredState {
 }
 
 export function LedgerProvider({ children }: { children: React.ReactNode }) {
-  const firebaseReady = isFirebaseConfigured();
-  const [hydrated, setHydrated] = useState(false);
-  const [authMode, setAuthMode] = useState<AuthMode>(
-    firebaseReady ? "firebase" : "local-preview"
-  );
-  const [authStatus, setAuthStatus] = useState<AuthStatus>(
-    firebaseReady ? "loading" : "authenticated"
-  );
+  const [authMode, setAuthMode] = useState<AuthMode>("vps-server");
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
   const [authError, setAuthError] = useState<string | null>(null);
-  const [ownerEmailHint, setOwnerEmailHint] = useState("");
-  const [ownerEmailConfigured, setOwnerEmailConfigured] = useState(false);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [userName, setUserName] = useState<string | null>(null);
+  const [passwordConfigured, setPasswordConfigured] = useState(false);
   const [previewLocked, setPreviewLocked] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<"local" | "synced" | "syncing" | "error">(
-    firebaseReady ? "syncing" : "local"
-  );
-
-  const [jobs, setJobs] = useState<RepairJob[]>([]);
-  const [jobEvents, setJobEvents] = useState<Record<string, JobEvent[]>>({});
-  const [transactions, setTransactions] = useState<CashTransaction[]>([]);
-  const [settings, setSettings] = useState<ShopSettings>(createDefaultSettings());
-
+  const [hydrated, setHydrated] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<
+    "local" | "synced" | "syncing" | "error"
+  >("syncing");
   const [toast, setToast] = useState<{
     message: string;
     kind: "success" | "error" | "info";
   } | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [state, setState] = useState<StoredState>(() => ({
+    jobs: [],
+    job_events: {},
+    transactions: [],
+    settings: createDefaultSettings(),
+  }));
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
     (message: string, kind: "success" | "error" | "info" = "success") => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       setToast({ message, kind });
-      toastTimerRef.current = setTimeout(() => setToast(null), 3500);
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => setToast(null), 3200);
     },
     []
   );
 
-  const dismissToast = useCallback(() => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToast(null);
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  const fetchServerLedger = useCallback(async () => {
+    setSyncStatus("syncing");
+    try {
+      const res = await fetch("/api/ledger", { cache: "no-store" });
+      if (res.status === 401) {
+        setAuthStatus("signed_out");
+        return;
+      }
+      if (!res.ok) throw new Error("Load failed");
+      const data = (await res.json()) as Partial<StoredState>;
+      const defaults = createDefaultSettings();
+      const hydratedState: StoredState = {
+        jobs: Array.isArray(data.jobs) ? data.jobs : [],
+        job_events:
+          data.job_events && typeof data.job_events === "object"
+            ? data.job_events
+            : {},
+        transactions: Array.isArray(data.transactions) ? data.transactions : [],
+        settings: {
+          ...defaults,
+          ...(data.settings || {}),
+          rules: {
+            ...defaults.rules,
+            ...(data.settings?.rules || {}),
+          },
+        },
+      };
+      stateRef.current = hydratedState;
+      setState(hydratedState);
+      setSyncStatus("synced");
+      setHydrated(true);
+    } catch {
+      const local = loadLocalState();
+      stateRef.current = local;
+      setState(local);
+      setAuthMode("local-preview");
+      setSyncStatus("local");
+      setHydrated(true);
+    }
   }, []);
 
-  // Persist local state whenever in local-preview mode
-  const persistLocal = useCallback(
-    (next: StoredState) => {
-      if (authMode !== "local-preview" || typeof window === "undefined") return;
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
+  const persistState = useCallback(async (next: StoredState) => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore local cache errors
+    }
+    setSyncStatus("syncing");
+    try {
+      const res = await fetch("/api/ledger", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (res.status === 401) {
+        setAuthStatus("signed_out");
+        setSyncStatus("error");
+        return;
       }
-    },
-    [authMode]
-  );
+      if (!res.ok) throw new Error("Save failed");
+      setSyncStatus("synced");
+    } catch {
+      setSyncStatus("error");
+    }
+  }, []);
 
-  // Check server auth config on mount
+  // Check VPS session on mount
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/config", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((cfg: { mode?: AuthMode; ownerEmailHint?: string; ownerEmailConfigured?: boolean }) => {
-        if (!active) return;
-        setOwnerEmailHint(cfg.ownerEmailHint || "");
-        setOwnerEmailConfigured(Boolean(cfg.ownerEmailConfigured));
-        if (cfg.mode === "firebase" && firebaseReady) {
-          setAuthMode("firebase");
-        } else {
-          setAuthMode("local-preview");
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then(
+        async (data: {
+          authenticated?: boolean;
+          passwordConfigured?: boolean;
+        }) => {
+          if (!active) return;
+          setAuthMode("vps-server");
+          setPasswordConfigured(Boolean(data.passwordConfigured));
+          if (data.authenticated) {
+            setAuthStatus("authenticated");
+            await fetchServerLedger();
+          } else {
+            setAuthStatus("signed_out");
+            setHydrated(true);
+          }
         }
-      })
+      )
       .catch(() => {
         if (!active) return;
-        setAuthMode(firebaseReady ? "firebase" : "local-preview");
+        const local = loadLocalState();
+        stateRef.current = local;
+        setState(local);
+        setAuthMode("local-preview");
+        setAuthStatus("authenticated");
+        setSyncStatus("local");
+        setHydrated(true);
       });
     return () => {
       active = false;
     };
-  }, [firebaseReady]);
+  }, [fetchServerLedger]);
 
-  // Hydrate local-preview mode immediately
-  useEffect(() => {
-    if (authMode !== "local-preview") return;
-    const local = loadLocalState();
-    setJobs(local.jobs);
-    setJobEvents(local.job_events);
-    setTransactions(local.transactions);
-    setSettings(local.settings);
-    setAuthStatus("authenticated");
-    setSyncStatus("local");
-    setHydrated(true);
-  }, [authMode]);
-
-  // Firebase Auth listener when configured
-  useEffect(() => {
-    if (authMode !== "firebase") return;
-    const client = getFirebaseClient();
-    if (!client) {
-      setAuthMode("local-preview");
-      return;
-    }
-
-    const unsub = onAuthStateChanged(client.auth, async (user: User | null) => {
-      if (!user) {
-        setUserEmail(null);
-        setUserName(null);
-        setAuthStatus("signed_out");
-        setHydrated(true);
-        return;
-      }
-
+  const signInWithPassword = useCallback(
+    async (password: string): Promise<boolean> => {
+      setAuthError(null);
       try {
-        const idToken = await user.getIdToken();
-        const res = await fetch("/api/auth/verify-owner", {
+        const res = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken }),
+          body: JSON.stringify({ password }),
         });
-        const data = (await res.json()) as {
-          authorized?: boolean;
-          error?: string;
-          email?: string;
-          displayName?: string;
-        };
-
-        if (res.ok && data.authorized) {
-          setUserEmail(data.email || user.email);
-          setUserName(data.displayName || user.displayName);
-          setAuthError(null);
-          setAuthStatus("authenticated");
-        } else {
-          setUserEmail(user.email);
-          setUserName(user.displayName);
-          setAuthError(
-            data.error || "শুধুমাত্র দোকানের মালিক (OWNER_EMAIL) প্রবেশ করতে পারবেন।"
-          );
-          setAuthStatus("unauthorized");
-          setHydrated(true);
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          setAuthError(data.error || "ভুল পাসওয়ার্ড। আবার চেষ্টা করুন।");
+          return false;
         }
+        setAuthStatus("authenticated");
+        setPreviewLocked(false);
+        await fetchServerLedger();
+        showToast("সফলভাবে লগইন হয়েছে");
+        return true;
       } catch {
-        setAuthError("মালিকানা যাচাই করতে সমস্যা হয়েছে।");
-        setAuthStatus("unauthorized");
-        setHydrated(true);
+        setAuthError("সার্ভারের সাথে সংযোগ করা যায়নি।");
+        return false;
       }
-    });
-
-    return () => unsub();
-  }, [authMode]);
-
-  // Firestore real-time subscriptions once authenticated in Firebase mode
-  useEffect(() => {
-    if (authMode !== "firebase" || authStatus !== "authenticated") return;
-    const client = getFirebaseClient();
-    if (!client) return;
-
-    setSyncStatus("syncing");
-    const unsubJobs = onSnapshot(
-      collection(client.db, "jobs"),
-      (snap) => {
-        const list = snap.docs
-          .map((d) => d.data() as RepairJob)
-          .sort((a, b) => b.created_at.localeCompare(a.created_at));
-        setJobs(list);
-        setSyncStatus("synced");
-        setHydrated(true);
-      },
-      () => {
-        setSyncStatus("error");
-        setHydrated(true);
-      }
-    );
-
-    const unsubTx = onSnapshot(
-      collection(client.db, "transactions"),
-      (snap) => {
-        const list = snap.docs
-          .map((d) => d.data() as CashTransaction)
-          .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-        setTransactions(list);
-      },
-      () => setSyncStatus("error")
-    );
-
-    const unsubSettings = onSnapshot(
-      doc(client.db, "settings", "budget"),
-      (snap) => {
-        if (snap.exists()) {
-          setSettings({
-            ...createDefaultSettings(),
-            ...(snap.data() as Partial<ShopSettings>),
-          });
-        }
-      },
-      () => setSyncStatus("error")
-    );
-
-    return () => {
-      unsubJobs();
-      unsubTx();
-      unsubSettings();
-    };
-  }, [authMode, authStatus]);
-
-  const signInWithGoogle = useCallback(async () => {
-    setAuthError(null);
-    if (authMode !== "firebase") {
-      setPreviewLocked(false);
-      showToast("লোকাল প্রিভিউ মোডে আনলক করা হয়েছে", "info");
-      return;
-    }
-    const client = getFirebaseClient();
-    if (!client) return;
-    try {
-      await signInWithPopup(client.auth, client.googleProvider);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Google Sign-In সম্পন্ন হয়নি।";
-      setAuthError(message);
-    }
-  }, [authMode, showToast]);
+    },
+    [fetchServerLedger, showToast]
+  );
 
   const signOutOwner = useCallback(async () => {
-    if (authMode !== "firebase") {
-      setPreviewLocked(true);
-      return;
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore
     }
-    const client = getFirebaseClient();
-    if (!client) return;
-    await firebaseSignOut(client.auth);
-    setAuthStatus("signed_out");
-    setJobs([]);
-    setTransactions([]);
-  }, [authMode]);
-
-  // Helper to commit a snapshot across local or Firestore
-  const writeFirestoreDoc = useCallback(
-    async (colPath: string, docId: string, data: unknown) => {
-      if (authMode !== "firebase") return;
-      const client = getFirebaseClient();
-      if (!client) return;
-      await setDoc(doc(client.db, colPath, docId), data as Record<string, unknown>);
-    },
-    [authMode]
-  );
-
-  const deleteFirestoreDoc = useCallback(
-    async (colPath: string, docId: string) => {
-      if (authMode !== "firebase") return;
-      const client = getFirebaseClient();
-      if (!client) return;
-      await deleteDoc(doc(client.db, colPath, docId));
-    },
-    [authMode]
-  );
-
-  // Use ref for latest state inside rapid sequential callbacks
-  const stateRef = useRef<StoredState>({ jobs, job_events: jobEvents, transactions, settings });
-  useEffect(() => {
-    stateRef.current = { jobs, job_events: jobEvents, transactions, settings };
-  }, [jobs, jobEvents, transactions, settings]);
+    if (passwordConfigured) {
+      setAuthStatus("signed_out");
+    } else {
+      setPreviewLocked(true);
+    }
+  }, [passwordConfigured]);
 
   const applyState = useCallback(
-    (next: StoredState) => {
+    (next: StoredState): StoredState => {
       stateRef.current = next;
-      setJobs(next.jobs);
-      setJobEvents(next.job_events);
-      setTransactions(next.transactions);
-      setSettings(next.settings);
-      persistLocal(next);
+      setState(next);
+      void persistState(next);
+      return next;
     },
-    [persistLocal]
+    [persistState]
   );
 
   const appendJobEvent = useCallback(
@@ -457,18 +360,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         ...prevEvents,
         [jobId]: [...(prevEvents[jobId] || []), fullEvent],
       };
-      if (authMode === "firebase") {
-        const client = getFirebaseClient();
-        if (client) {
-          await setDoc(
-            doc(client.db, "jobs", jobId, "events", fullEvent.id),
-            fullEvent
-          );
-        }
-      }
       return next;
     },
-    [authMode]
+    []
   );
 
   const createJob = useCallback(
@@ -563,18 +457,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       };
       applyState(nextState);
 
-      if (authMode === "firebase") {
-        await writeFirestoreDoc("jobs", job.id, job);
-        for (const tx of newTxs) {
-          await writeFirestoreDoc("transactions", tx.id, tx);
-        }
-        await writeFirestoreDoc("settings", "budget", nextSettings);
-      }
-
       showToast(`নতুন জব ${job.id} সংরক্ষিত হয়েছে (Seal: ${job.seal_code})`);
       return job;
     },
-    [appendJobEvent, applyState, authMode, showToast, writeFirestoreDoc]
+    [appendJobEvent, applyState, showToast]
   );
 
   const updateJob = useCallback(
@@ -584,7 +470,6 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       if (!existing) return null;
 
       const nowIso = new Date().toISOString();
-      // Lock delivered_at strictly when status transitions to Delivered (or keep existing if already locked)
       let deliveredAt = existing.delivered_at;
       if (input.status === "Delivered" && !deliveredAt) {
         deliveredAt = input.delivered_at || nowIso;
@@ -624,7 +509,6 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         notes: (input.notes || "").trim(),
       };
 
-      // Sync cashbook delta for paid_amount if it increased
       let nextTxNum = cur.settings.next_tx_number || 2001;
       const newTxs: CashTransaction[] = [];
       const paidDelta = updated.paid_amount - existing.paid_amount;
@@ -640,7 +524,6 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
-      // Sync parts cost delta when checkbox checked
       const partsDelta = updated.parts_cost - existing.parts_cost;
       if (input.recordPartsExpense && partsDelta > 0) {
         newTxs.push({
@@ -678,20 +561,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       };
       applyState(nextState);
 
-      if (authMode === "firebase") {
-        await writeFirestoreDoc("jobs", updated.id, updated);
-        for (const tx of newTxs) {
-          await writeFirestoreDoc("transactions", tx.id, tx);
-        }
-        if (newTxs.length > 0) {
-          await writeFirestoreDoc("settings", "budget", nextSettings);
-        }
-      }
-
       showToast(`জব ${updated.id} আপডেট হয়েছে`);
       return updated;
     },
-    [appendJobEvent, applyState, authMode, showToast, writeFirestoreDoc]
+    [appendJobEvent, applyState, showToast]
   );
 
   const updateJobStatus = useCallback(
@@ -734,17 +607,13 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       };
       applyState(nextState);
 
-      if (authMode === "firebase") {
-        await writeFirestoreDoc("jobs", updated.id, updated);
-      }
-
       showToast(
         newStatus === "Delivered"
           ? `${id} ডেলিভার্ড — ওয়ারেন্টি তারিখ লক হয়েছে`
           : `${id} স্ট্যাটাস: ${newStatus}`
       );
     },
-    [appendJobEvent, applyState, authMode, showToast, writeFirestoreDoc]
+    [appendJobEvent, applyState, showToast]
   );
 
   const deliverAndPayFull = useCallback(
@@ -804,21 +673,13 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         settings: nextSettings,
       });
 
-      if (authMode === "firebase") {
-        await writeFirestoreDoc("jobs", updated.id, updated);
-        for (const tx of newTxs) {
-          await writeFirestoreDoc("transactions", tx.id, tx);
-        }
-        await writeFirestoreDoc("settings", "budget", nextSettings);
-      }
-
       showToast(
         due > 0
           ? `${id} ডেলিভার্ড ও ৳${due.toLocaleString("en-IN")} ক্যাশবুকে যোগ হয়েছে`
           : `${id} ডেলিভার্ড (পূর্ণ পরিশোধিত)`
       );
     },
-    [appendJobEvent, applyState, authMode, showToast, writeFirestoreDoc]
+    [appendJobEvent, applyState, showToast]
   );
 
   const recordJobPayment = useCallback(
@@ -866,15 +727,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         settings: nextSettings,
       });
 
-      if (authMode === "firebase") {
-        await writeFirestoreDoc("jobs", updated.id, updated);
-        await writeFirestoreDoc("transactions", tx.id, tx);
-        await writeFirestoreDoc("settings", "budget", nextSettings);
-      }
-
       showToast(`${id}: ৳${amount.toLocaleString("en-IN")} জমা রেকর্ড হয়েছে`);
     },
-    [appendJobEvent, applyState, authMode, showToast, writeFirestoreDoc]
+    [appendJobEvent, applyState, showToast]
   );
 
   const deleteJob = useCallback(
@@ -889,13 +744,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         job_events: nextEvents,
       });
 
-      if (authMode === "firebase") {
-        await deleteFirestoreDoc("jobs", id);
-      }
-
       showToast(`জব ${id} মুছে ফেলা হয়েছে`, "info");
     },
-    [applyState, authMode, deleteFirestoreDoc, showToast]
+    [applyState, showToast]
   );
 
   const createTransaction = useCallback(
@@ -924,15 +775,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         settings: nextSettings,
       });
 
-      if (authMode === "firebase") {
-        await writeFirestoreDoc("transactions", tx.id, tx);
-        await writeFirestoreDoc("settings", "budget", nextSettings);
-      }
-
       showToast(`ক্যাশবুক এন্ট্রি ${tx.id} যোগ হয়েছে`);
       return tx;
     },
-    [applyState, authMode, showToast, writeFirestoreDoc]
+    [applyState, showToast]
   );
 
   const deleteTransaction = useCallback(
@@ -942,12 +788,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         ...cur,
         transactions: cur.transactions.filter((t) => t.id !== id),
       });
-      if (authMode === "firebase") {
-        await deleteFirestoreDoc("transactions", id);
-      }
       showToast(`এন্ট্রি ${id} মুছে ফেলা হয়েছে`, "info");
     },
-    [applyState, authMode, deleteFirestoreDoc, showToast]
+    [applyState, showToast]
   );
 
   const updateSettings = useCallback(
@@ -971,14 +814,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         settings: merged,
       });
 
-      if (authMode === "firebase") {
-        await writeFirestoreDoc("settings", "budget", merged);
-      }
-
       showToast("সেটিংস ও বাজেট নিয়ম সংরক্ষিত হয়েছে");
       return { ok: true };
     },
-    [applyState, authMode, showToast, writeFirestoreDoc]
+    [applyState, showToast]
   );
 
   const restoreBackup = useCallback(
@@ -997,32 +836,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         settings: payload.settings,
       });
 
-      if (authMode === "firebase") {
-        const client = getFirebaseClient();
-        if (client) {
-          // Clear existing docs and batch write restored dataset
-          const existingJobs = await getDocs(collection(client.db, "jobs"));
-          const existingTxs = await getDocs(collection(client.db, "transactions"));
-          const delBatch = writeBatch(client.db);
-          existingJobs.forEach((d) => delBatch.delete(d.ref));
-          existingTxs.forEach((d) => delBatch.delete(d.ref));
-          await delBatch.commit();
-
-          for (const j of sortedJobs) {
-            await setDoc(doc(client.db, "jobs", j.id), j);
-          }
-          for (const t of sortedTx) {
-            await setDoc(doc(client.db, "transactions", t.id), t);
-          }
-          await setDoc(doc(client.db, "settings", "budget"), payload.settings);
-        }
-      }
-
       showToast(
         `ব্যাকআপ রিস্টোর সম্পন্ন: ${sortedJobs.length}টি জব, ${sortedTx.length}টি লেনদেন`
       );
     },
-    [applyState, authMode, showToast]
+    [applyState, showToast]
   );
 
   const resetDemoData = useCallback(async () => {
@@ -1037,22 +855,23 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       authMode,
       authStatus,
       authError,
-      ownerEmailHint,
-      ownerEmailConfigured,
-      userEmail,
-      userName,
+      ownerEmailHint: "",
+      ownerEmailConfigured: passwordConfigured,
+      userEmail: "Owner (VPS)",
+      userName: "Mobile Doctor Owner",
       previewLocked,
       setPreviewLocked,
-      signInWithGoogle,
+      signInWithPassword,
+      passwordConfigured,
       signOutOwner,
       syncStatus,
       toast,
       dismissToast,
       showToast,
-      jobs,
-      jobEvents,
-      transactions,
-      settings,
+      jobs: state.jobs,
+      jobEvents: state.job_events,
+      transactions: state.transactions,
+      settings: state.settings,
       createJob,
       updateJob,
       updateJobStatus,
@@ -1070,21 +889,15 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       authMode,
       authStatus,
       authError,
-      ownerEmailHint,
-      ownerEmailConfigured,
-      userEmail,
-      userName,
+      passwordConfigured,
       previewLocked,
-      signInWithGoogle,
+      signInWithPassword,
       signOutOwner,
       syncStatus,
       toast,
       dismissToast,
       showToast,
-      jobs,
-      jobEvents,
-      transactions,
-      settings,
+      state,
       createJob,
       updateJob,
       updateJobStatus,
