@@ -26,7 +26,6 @@ import { LedgerBackupPayload } from "@/lib/types";
 export function SettingsBackupView() {
   const {
     authMode,
-    ownerEmailHint,
     ownerEmailConfigured,
     userEmail,
     syncStatus,
@@ -276,12 +275,12 @@ export function SettingsBackupView() {
           </div>
         </section>
 
-        {/* Owner Security & Firebase Status */}
+        {/* Owner Security & Ubuntu VPS Status */}
         <section className="lg:col-span-5 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
           <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#0f766e]" />
             <h2 className="text-xs font-bold text-[#111827]">
-              নিরাপত্তা ও মালিক লক স্ট্যাটাস (OWNER_EMAIL)
+              নিরাপত্তা ও Ubuntu VPS স্ট্যাটাস
             </h2>
           </div>
 
@@ -291,13 +290,13 @@ export function SettingsBackupView() {
                 <span className="text-[#4b5563]">স্টোরেজ মোড:</span>
                 <span
                   className={`font-semibold rounded-[4px] border px-1.5 py-0.5 text-[10px] ${
-                    authMode === "firebase"
+                    authMode === "vps-server"
                       ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]"
                       : "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
                   }`}
                 >
-                  {authMode === "firebase"
-                    ? "Cloud Firestore (লাইভ)"
+                  {authMode === "vps-server"
+                    ? "Ubuntu VPS (সেলফ-হোস্টেড)"
                     : "Local Storage (প্রিভিউ মোড)"}
                 </span>
               </div>
@@ -308,12 +307,12 @@ export function SettingsBackupView() {
                 </span>
               </div>
               <div className="px-3 py-2 flex items-center justify-between gap-2">
-                <span className="text-[#4b5563]">OWNER_EMAIL কনফিগার:</span>
+                <span className="text-[#4b5563]">পাসওয়ার্ড লক (OWNER_PASSWORD):</span>
                 <span className="inline-flex items-center gap-1 font-medium text-[#111827]">
                   {ownerEmailConfigured ? (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5 text-[#15803d]" />
-                      <span className="font-mono">{ownerEmailHint}</span>
+                      <span>চালু আছে (সুরক্ষিত)</span>
                     </>
                   ) : (
                     <span className="text-[#b45309]">সেট করা হয়নি</span>
@@ -331,10 +330,10 @@ export function SettingsBackupView() {
             {authMode === "local-preview" ? (
               <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3 space-y-2 text-[11px] text-[#4b5563]">
                 <p className="font-semibold text-[#111827]">
-                  Cloud Firestore ও Google Sign-In চালু করতে:
+                  Ubuntu VPS-এ পাসওয়ার্ড লক চালু করতে:
                 </p>
                 <p>
-                  প্রজেক্ট রুটের <code className="font-mono text-[#111827]">.env.example</code> কপি করে <code className="font-mono text-[#111827]">.env.local</code> তৈরি করুন এবং Firebase ওয়েব কনফিগ ও <code className="font-mono text-[#111827]">OWNER_EMAIL</code> বসান। পাশাপাশি <code className="font-mono text-[#111827]">firestore.rules</code> ডেপ্লয় করুন।
+                  আপনার VPS-এর প্রজেক্ট ফোল্ডারে <code className="font-mono text-[#111827]">.env.local</code> ফাইলে <code className="font-mono text-[#111827]">OWNER_PASSWORD</code> এবং <code className="font-mono text-[#111827]">SESSION_SECRET</code> সেট করে সার্ভিস রিস্টার্ট করুন। প্রতিদিন অটোমেটিক ব্যাকআপ <code className="font-mono text-[#111827]">./data/backups/</code> ফোল্ডারে জমা হয়।
                 </p>
                 <button
                   type="button"

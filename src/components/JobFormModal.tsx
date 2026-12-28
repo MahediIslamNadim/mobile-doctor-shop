@@ -41,6 +41,31 @@ export function JobFormModal({
   const [sealCode, setSealCode] = useState(nextJobId);
   const [deviceColorMark, setDeviceColorMark] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoError(null);
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/uploads", { method: "POST", body: fd });
+      const data = (await res.json()) as { ok?: boolean; url?: string; error?: string };
+      if (!res.ok || !data.url) {
+        setPhotoError(data.error || "ছবি আপলোড ব্যর্থ হয়েছে");
+      } else {
+        setPhotoUrl(data.url);
+      }
+    } catch {
+      setPhotoError("ছবি আপলোড করতে সমস্যা হয়েছে");
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = "";
+    }
+  };
   const [status, setStatus] = useState<JobStatus>("Pending");
   const [serviceCharge, setServiceCharge] = useState("0");
   const [partsCost, setPartsCost] = useState("0");
@@ -371,16 +396,31 @@ export function JobFormModal({
               </div>
               <div className="sm:col-span-5">
                 <label className="block text-xs font-semibold text-[#111827] mb-1">
-                  ছবির লিংক (ঐচ্ছিক URL)
+                  ড্যামেজ প্রুফ ছবি (VPS আপলোড বা লিংক)
                 </label>
-                <input
-                  type="url"
-                  id="job-photo-url"
-                  className="ledger-input"
-                  placeholder="https://..."
-                  value={photoUrl}
-                  onChange={(e) => setPhotoUrl(e.target.value)}
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    id="job-photo-url"
+                    className="ledger-input flex-1 text-xs"
+                    placeholder="/api/uploads/... বা URL"
+                    value={photoUrl}
+                    onChange={(e) => setPhotoUrl(e.target.value)}
+                  />
+                  <label className="ledger-btn-secondary px-2.5 py-1.5 text-xs cursor-pointer shrink-0">
+                    {uploadingPhoto ? "..." : "আপলোড"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={handlePhotoUpload}
+                      disabled={uploadingPhoto}
+                    />
+                  </label>
+                </div>
+                {photoError && (
+                  <p className="text-[11px] text-[#b91c1c] mt-1">{photoError}</p>
+                )}
               </div>
             </div>
 

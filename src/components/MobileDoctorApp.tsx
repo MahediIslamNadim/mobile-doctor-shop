@@ -32,7 +32,6 @@ export function MobileDoctorApp() {
     authMode,
     authStatus,
     previewLocked,
-    setPreviewLocked,
     signOutOwner,
     jobs,
     settings,
@@ -61,13 +60,10 @@ export function MobileDoctorApp() {
     );
   }
 
-  // Enforce OWNER_EMAIL gate in Firebase mode
-  if (authMode === "firebase" && authStatus !== "authenticated") {
+  if (authStatus !== "authenticated") {
     return <OwnerGate />;
   }
-
-  // Preview lock screen in local mode when owner clicks lock button
-  if (authMode === "local-preview" && previewLocked) {
+  if (previewLocked) {
     return <OwnerGate isPreviewLock />;
   }
 
@@ -127,7 +123,7 @@ export function MobileDoctorApp() {
                   {settings.shop_name}
                 </h1>
                 <span className="hidden sm:inline-flex items-center rounded-[4px] border border-[#d1d5db] bg-[#f9fafb] px-1.5 py-0.5 text-[10px] font-medium text-[#4b5563]">
-                  {authMode === "firebase" ? "Firestore Sync" : "লোকাল মোড"}
+                  {authMode === "vps-server" ? "Ubuntu VPS" : "লোকাল মোড"}
                 </span>
               </div>
               <p className="text-[11px] text-[#4b5563] leading-tight truncate">
@@ -151,13 +147,9 @@ export function MobileDoctorApp() {
             </button>
             <button
               type="button"
-              onClick={() =>
-                authMode === "firebase"
-                  ? signOutOwner()
-                  : setPreviewLocked(true)
-              }
+              onClick={() => signOutOwner()}
               className="ledger-btn-secondary p-1.5"
-              title={authMode === "firebase" ? "সাইন-আউট" : "লক স্ক্রিন প্রিভিউ"}
+              title="লক / সাইন-আউট"
               aria-label="লক / সাইন-আউট"
             >
               <Lock className="w-3.5 h-3.5 text-[#4b5563]" />
@@ -254,8 +246,8 @@ export function MobileDoctorApp() {
             {settings.shop_name} · {settings.shop_location}
           </span>
           <span className="num">
-            {authMode === "firebase"
-              ? "Cloud Firestore সিঙ্ক সক্রিয়"
+            {authMode === "vps-server"
+              ? "Ubuntu VPS সার্ভার ডেটাবেজ সক্রিয়"
               : "লোকাল ব্রাউজার স্টোরেজ সক্রিয় (ব্যাকআপ নিতে ভুলবেন না)"}
           </span>
         </div>
