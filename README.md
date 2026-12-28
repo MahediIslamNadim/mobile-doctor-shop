@@ -1,2 +1,18 @@
-# mobile-doctor-shop
-Mobile Doctor (Kadamchal Bazar) — Shop Management, Repair Register, Anti-Dispute Warranty Verification &amp; Cashbook Web App
+# Mobile Doctor — Shop Management System
+
+**Mobile Doctor** (Kadamchal Bazar, Sylhet) — দোকানের রিপেয়ার জব, ওয়ারেন্টি ভেরিফিকেশন, ক্যাশবুক (আয়-ব্যয়), বাকি পাওনা এবং খাতভিত্তিক বাজেট ও মাইক্রোস্কোপ ফান্ড ম্যানেজমেন্ট ওয়েব অ্যাপ্লিকেশন।
+
+## মূল ফিচারসমূহ
+- **রিপেয়ার খাতা (Retail & B2B):** প্রতিটি মোবাইলের জব ID (`MD-1001`), মডেল, সমস্যা, পার্টস খরচ, বিল, জমা/বাকি ও নিট লাভের অটো হিসাব।
+- **৪-স্তরের ওয়ারেন্টি যাচাই (IMEI না থাকলেও কাজ করবে):**
+  1. পার্টসের ভেতরের **Seal / Marker Code** (`seal_code`, ডিফল্ট জব ID)
+  2. কাস্টমারের **ফোন নম্বরের শেষ ৪ ডিজিট** + মডেল স্মার্ট সার্চ
+  3. **ডেলিভারি তারিখ-লকড** ওয়ারেন্টি কাউন্টডাউন (`কত দিন আগে ডেলিভারি হয়েছে` এবং `বৈধ / মেয়াদ শেষ`)
+  4. **ফিজিক্যাল মার্ক** ও ১ ক্লিকে **WhatsApp / 58mm-80mm প্রিন্ট রিসিপ্ট**
+- **ক্যাশবুক ও নিরাপদ খরচের লিমিট:** মোট আয় থেকে পার্টস, মাইক্রোস্কোপ/টুলস ফান্ড, দোকান ভাড়া, ব্যক্তিগত খরচ ও জরুরি ফান্ডের শতকরা ভাগ এবং অবশিষ্ট লিমিট।
+- **নিরাপত্তা ও সিঙ্ক:** Google Sign-In (`OWNER_EMAIL` লক), Cloud Firestore সিঙ্ক এবং JSON/CSV ব্যাকআপ।
+
+## Google Antigravity Remote Agent দিয়ে কীভাবে শুরু করবেন
+1. Google Antigravity (Web / App / Mobile) ওপেন করে Devices থেকে **Remote** সিলেক্ট করুন।
+2. এই GitHub রিপোজিটরি (`MahediIslamNadim/mobile-doctor-shop`) প্রজেক্টে অ্যাটাচ করুন।
+3. `AGENTS.md` স্বয়ংক্রিয়ভাবে লোড হবে; এরপর `MOBILE_DOCTOR_PRD.md`-এর শেষের **Master Prompt** পেস্ট করে রান দিন।
