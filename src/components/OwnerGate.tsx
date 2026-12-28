@@ -1,23 +1,32 @@
 "use client";
 
-import React from "react";
-import { Lock, LogIn, LogOut, ShieldAlert } from "lucide-react";
+import React, { useState } from "react";
+import { Eye, EyeOff, Lock, LogIn } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 
 export function OwnerGate({ isPreviewLock = false }: { isPreviewLock?: boolean }) {
   const {
-    authMode,
-    authStatus,
+    passwordConfigured,
     authError,
-    ownerEmailHint,
-    userEmail,
-    signInWithGoogle,
-    signOutOwner,
+    signInWithPassword,
     setPreviewLocked,
     settings,
   } = useLedger();
 
-  const isUnauthorized = authMode === "firebase" && authStatus === "unauthorized";
+  const [password, setPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordConfigured && isPreviewLock) {
+      setPreviewLocked(false);
+      return;
+    }
+    setSubmitting(true);
+    await signInWithPassword(password);
+    setSubmitting(false);
+  };
 
   return (
     <div className="min-h-screen bg-[#f3f4f6] flex items-center justify-center p-4">
@@ -34,31 +43,51 @@ export function OwnerGate({ isPreviewLock = false }: { isPreviewLock?: boolean }
           </div>
         </div>
 
-        <div className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="flex items-start gap-2.5 text-sm text-[#111827]">
-            {isUnauthorized ? (
-              <ShieldAlert className="w-4 h-4 text-[#b91c1c] mt-0.5 shrink-0" />
-            ) : (
-              <Lock className="w-4 h-4 text-[#0f766e] mt-0.5 shrink-0" />
-            )}
+            <Lock className="w-4 h-4 text-[#0f766e] mt-0.5 shrink-0" />
             <div>
-              <p className="font-semibold">
-                {isUnauthorized
-                  ? "অননুমোদিত অ্যাকাউন্ট — প্রবেশ নিষিদ্ধ"
-                  : "মালিকের একক নিরাপত্তা লক (Owner Sign-In)"}
-              </p>
+              <p className="font-semibold">মালিকের নিরাপত্তা লক (Owner Login)</p>
               <p className="text-xs text-[#4b5563] mt-1 leading-relaxed">
-                {isUnauthorized
-                  ? `আপনি "${userEmail}" দিয়ে সাইন-ইন করেছেন, যা অনুমোদিত OWNER_EMAIL নয়। দোকানের আর্থিক হিসাব গোপন রাখতে এই অ্যাকাউন্ট ব্লক করা হয়েছে।`
-                  : "দোকানের রিপেয়ার খাতা, ওয়ারেন্টি রেকর্ড ও ক্যাশবুক শুধুমাত্র অনুমোদিত মালিকের Google অ্যাকাউন্ট (OWNER_EMAIL) দিয়ে খোলা যাবে।"}
+                দোকানের রিপেয়ার খাতা, ওয়ারেন্টি রেকর্ড ও ক্যাশবুক দেখতে আপনার মালিকের পাসওয়ার্ড দিন।
               </p>
             </div>
           </div>
 
-          {ownerEmailHint && (
-            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] px-3 py-2 text-xs text-[#4b5563] flex items-center justify-between gap-2">
-              <span>অনুমোদিত ইমেইল (OWNER_EMAIL):</span>
-              <span className="font-mono font-medium text-[#111827]">{ownerEmailHint}</span>
+          {!passwordConfigured && (
+            <div className="border border-[#fde68a] bg-[#fffbeb] rounded-[4px] px-3 py-2 text-xs text-[#b45309]">
+              সার্ভারে এখনো <code className="font-mono">OWNER_PASSWORD</code> সেট করা হয়নি। প্রোডাকশনে <code className="font-mono">.env.local</code> ফাইলে পাসওয়ার্ড বসিয়ে নেবেন।
+            </div>
+          )}
+
+          {passwordConfigured && (
+            <div>
+              <label
+                htmlFor="owner-password-input"
+                className="block text-xs font-semibold text-[#111827] mb-1"
+              >
+                মালিকের পাসওয়ার্ড
+              </label>
+              <div className="relative">
+                <input
+                  id="owner-password-input"
+                  type={showPwd ? "text" : "password"}
+                  required
+                  autoFocus
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="আপনার পাসওয়ার্ড লিখুন"
+                  className="ledger-input pr-9 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPwd((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#4b5563] hover:text-[#111827]"
+                  aria-label="পাসওয়ার্ড দেখুন"
+                >
+                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
           )}
 
@@ -68,43 +97,19 @@ export function OwnerGate({ isPreviewLock = false }: { isPreviewLock?: boolean }
             </div>
           )}
 
-          {isPreviewLock && authMode === "local-preview" && (
-            <div className="border border-[#fde68a] bg-[#fffbeb] rounded-[4px] px-3 py-2 text-xs text-[#b45309]">
-              লোকাল প্রিভিউ মোডে আছেন (Firebase env vars কনফিগার করা হয়নি)। প্রোডাকশনে এই স্ক্রিনটি প্রকৃত Google Sign-In দিয়ে সুরক্ষিত থাকবে।
-            </div>
-          )}
-
-          <div className="flex flex-col gap-2 pt-1">
-            {isUnauthorized ? (
-              <button
-                type="button"
-                onClick={signOutOwner}
-                className="ledger-btn-danger w-full py-2.5"
-              >
-                <LogOut className="w-4 h-4" />
-                সাইন-আউট করে অন্য অ্যাকাউন্ট দিন
-              </button>
-            ) : isPreviewLock && authMode === "local-preview" ? (
-              <button
-                type="button"
-                onClick={() => setPreviewLocked(false)}
-                className="ledger-btn-primary w-full py-2.5"
-              >
-                <LogIn className="w-4 h-4" />
-                লোকাল প্রিভিউ আনলক করুন
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={signInWithGoogle}
-                className="ledger-btn-primary w-full py-2.5"
-              >
-                <LogIn className="w-4 h-4" />
-                Google দিয়ে সাইন-ইন করুন
-              </button>
-            )}
-          </div>
-        </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="ledger-btn-primary w-full py-2.5"
+          >
+            <LogIn className="w-4 h-4" />
+            {submitting
+              ? "যাচাই হচ্ছে..."
+              : passwordConfigured
+                ? "খাতা আনলক করুন"
+                : "প্রবেশ করুন"}
+          </button>
+        </form>
       </div>
     </div>
   );
