@@ -1,0 +1,551 @@
+"use client";
+
+import React from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Microscope,
+  Plus,
+  ReceiptText,
+} from "lucide-react";
+import { useLedger } from "@/context/LedgerContext";
+import {
+  computeBudgetBuckets,
+  computeCategoryCashflow,
+  computeDashboardKPIs,
+  computeJobStatusBreakdown,
+  computeMicroscopeFund,
+} from "@/lib/calculations";
+import { formatBDT, toShopDateKey } from "@/lib/format";
+import {
+  ActiveTab,
+  CATEGORY_SHORT_LABELS,
+  JOB_STATUS_LABELS,
+  JobStatus,
+  RepairJob,
+} from "@/lib/types";
+import { evaluateWarranty } from "@/lib/warranty";
+import { CustomerTypeBadge, JobStatusBadge, WarrantyBadge } from "./StatusBadge";
+
+interface DashboardViewProps {
+  onNavigate: (tab: ActiveTab, statusFilter?: JobStatus | "ALL") => void;
+  onNewJob: () => void;
+  onOpenReceipt: (job: RepairJob) => void;
+  onEditJob: (job: RepairJob) => void;
+}
+
+export function DashboardView({
+  onNavigate,
+  onNewJob,
+  onOpenReceipt,
+  onEditJob,
+}: DashboardViewProps) {
+  const { jobs, transactions, settings } = useLedger();
+
+  const kpis = computeDashboardKPIs(jobs, transactions);
+  const buckets = computeBudgetBuckets(transactions, settings.rules);
+  const fund = computeMicroscopeFund(transactions, settings);
+  const cashflow = computeCategoryCashflow(transactions);
+  const statusBreakdown = computeJobStatusBreakdown(jobs);
+
+  const overspentBuckets = buckets.filter((b) => b.overspent);
+  const maxCashflowAmount = Math.max(
+    1,
+    ...cashflow.map((item) => item.amount)
+  );
+  const recentJobs = jobs.slice(0, 5);
+
+  const statusBarColors: Record<JobStatus, string> = {
+    Pending: "bg-[#b45309]",
+    Working: "bg-[#374151]",
+    Ready: "bg-[#0f766e]",
+    Delivered: "bg-[#15803d]",
+    Returned: "bg-[#b91c1c]",
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Overspend Alert Strip */}
+      {overspentBuckets.length > 0 && (
+        <div className="border border-[#fecaca] bg-[#fef2f2] rounded-[4px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#b91c1c]">
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              সতর্কতা: সীমার বেশি খরচ হয়েছে —{" "}
+              {overspentBuckets
+                .map(
+                  (b) =>
+                    `${CATEGORY_SHORT_LABELS[b.category]} (${formatBDT(
+                      b.overspentAmount
+                    )} বেশি)`
+                )
+                .join(", ")}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("budget")}
+            className="font-semibold underline hover:no-underline cursor-pointer"
+          >
+            বাজেট দেখুন
+          </button>
+        </div>
+      )}
+
+      {/* Flat 5-Column KPI Strip */}
+      <section
+        aria-label="প্রধান হিসাব সারসংক্ষেপ"
+        className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden"
+      >
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="p-3.5 border-b border-r lg:border-b-0 border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              মোট নগদ আয়
+            </div>
+            <div className="num text-xl font-bold text-[#15803d] mt-1">
+              {formatBDT(kpis.totalIncome)}
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1 num">
+              রিপেয়ার {formatBDT(kpis.repairIncome)}
+            </div>
+          </div>
+
+          <div className="p-3.5 border-b sm:border-r lg:border-b-0 border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              মোট খরচ
+            </div>
+            <div className="num text-xl font-bold text-[#b91c1c] mt-1">
+              {formatBDT(kpis.totalExpense)}
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1 num">
+              {transactions.filter((t) => t.type === "expense").length}টি এন্ট্রি
+            </div>
+          </div>
+
+          <div className="p-3.5 border-b border-r sm:border-r-0 lg:border-b-0 lg:border-r border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              হাতে নগদ ব্যালেন্স
+            </div>
+            <div
+              className={`num text-xl font-bold mt-1 ${
+                kpis.cashInHand >= 0 ? "text-[#111827]" : "text-[#b91c1c]"
+              }`}
+            >
+              {formatBDT(kpis.cashInHand)}
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1">
+              আয় − খরচ (Drawer Cash)
+            </div>
+          </div>
+
+          <div className="p-3.5 border-b sm:border-b-0 sm:border-r border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              কাস্টমার বাকি (Due)
+            </div>
+            <div
+              className={`num text-xl font-bold mt-1 ${
+                kpis.totalCustomerDue > 0 ? "text-[#b45309]" : "text-[#15803d]"
+              }`}
+            >
+              {formatBDT(kpis.totalCustomerDue)}
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1 num">
+              {jobs.filter((j) => j.due_amount > 0).length}টি জবে বাকি
+            </div>
+          </div>
+
+          <div className="p-3.5 col-span-2 sm:col-span-2 lg:col-span-1">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              হাতে থাকা কাজ (Active)
+            </div>
+            <div className="num text-xl font-bold text-[#0f766e] mt-1">
+              {kpis.activeJobsCount}টি
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1 num">
+              ডেলিভার্ড {kpis.deliveredJobsCount} · রিটার্ন {kpis.returnedJobsCount}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Main 2-Column Analytical Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Category Cashflow Bar Chart */}
+        <section className="lg:col-span-7 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between">
+            <h2 className="text-xs font-bold text-[#111827]">
+              খাতভিত্তিক ক্যাশফ্লো (Category Cashflow)
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate("cashbook")}
+              className="text-[11px] font-semibold text-[#0f766e] hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              ক্যাশবুক দেখুন
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+
+          <div className="p-4 space-y-2.5">
+            {cashflow.length === 0 ? (
+              <p className="text-xs text-[#4b5563] py-6 text-center">
+                এখনো কোনো লেনদেন এন্ট্রি নেই।
+              </p>
+            ) : (
+              cashflow.map((row) => {
+                const widthPct = Math.max(
+                  2,
+                  Math.round((row.amount / maxCashflowAmount) * 100)
+                );
+                const isIncome = row.type === "income";
+                return (
+                  <div
+                    key={`${row.type}-${row.category}`}
+                    className="grid grid-cols-12 items-center gap-2 text-xs"
+                  >
+                    <div className="col-span-4 sm:col-span-3 truncate text-[#111827] font-medium">
+                      {CATEGORY_SHORT_LABELS[row.category]}
+                      <span className="ml-1 text-[10px] text-[#4b5563]">
+                        {isIncome ? "(আয়)" : "(ব্যয়)"}
+                      </span>
+                    </div>
+                    <div className="col-span-5 sm:col-span-6 h-4 bg-[#f3f4f6] border border-[#e5e7eb] rounded-[2px] overflow-hidden">
+                      <div
+                        className={`h-full ${
+                          isIncome ? "bg-[#15803d]" : "bg-[#b91c1c]"
+                        }`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                    <div
+                      className={`col-span-3 text-right num font-semibold ${
+                        isIncome ? "text-[#15803d]" : "text-[#b91c1c]"
+                      }`}
+                    >
+                      {formatBDT(row.amount)}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+
+        {/* Job Status Breakdown */}
+        <section className="lg:col-span-5 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden flex flex-col">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between">
+            <h2 className="text-xs font-bold text-[#111827]">
+              জব স্ট্যাটাস বিশ্লেষণ ({jobs.length}টি)
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate("jobs", "ALL")}
+              className="text-[11px] font-semibold text-[#0f766e] hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              সব জব
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+
+          <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
+            {/* Stacked bar */}
+            <div className="h-5 w-full flex border border-[#d1d5db] rounded-[3px] overflow-hidden bg-[#f3f4f6]">
+              {statusBreakdown.map((item) =>
+                item.count > 0 ? (
+                  <div
+                    key={item.status}
+                    className={`${statusBarColors[item.status]} h-full border-r border-white last:border-r-0`}
+                    style={{ width: `${item.pct}%` }}
+                    title={`${item.status}: ${item.count}`}
+                  />
+                ) : null
+              )}
+            </div>
+
+            <div className="divide-y divide-[#e5e7eb] border border-[#e5e7eb] rounded-[4px]">
+              {statusBreakdown.map((item) => (
+                <button
+                  key={item.status}
+                  type="button"
+                  onClick={() => onNavigate("jobs", item.status)}
+                  className="w-full px-3 py-2 flex items-center justify-between text-xs hover:bg-[#f9fafb] cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-[2px] ${statusBarColors[item.status]}`}
+                    />
+                    <span className="text-[#111827] font-medium">
+                      {JOB_STATUS_LABELS[item.status]}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 num">
+                    <span className="text-[#4b5563]">
+                      {item.pct.toFixed(0)}%
+                    </span>
+                    <span className="font-bold text-[#111827] w-6 text-right">
+                      {item.count}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="text-[11px] text-[#4b5563] flex items-center justify-between border-t border-[#e5e7eb] pt-2">
+              <span>মোট সম্ভাব্য নিট লাভ (সার্ভিস − পার্টস):</span>
+              <span className="num font-bold text-[#111827]">
+                {formatBDT(kpis.totalNetProfitFromJobs)}
+              </span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Safe-to-Spend Bars + Microscope Fund Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <section className="lg:col-span-8 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between">
+            <h2 className="text-xs font-bold text-[#111827]">
+              নিরাপদ খরচের লিমিট (Safe-to-Spend Bars)
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate("budget")}
+              className="text-[11px] font-semibold text-[#0f766e] hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              লিমিট পরিবর্তন
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {buckets.map((b) => {
+              const barWidth = Math.min(100, Math.round(b.utilizationPct));
+              const isWarning = !b.overspent && b.utilizationPct >= 85;
+              const barColor = b.overspent
+                ? "bg-[#b91c1c]"
+                : isWarning
+                ? "bg-[#b45309]"
+                : b.category === "tools"
+                ? "bg-[#0f766e]"
+                : "bg-[#15803d]";
+
+              return (
+                <div
+                  key={b.category}
+                  className={`border rounded-[4px] p-2.5 ${
+                    b.overspent
+                      ? "border-[#fecaca] bg-[#fef2f2]"
+                      : "border-[#e5e7eb] bg-[#f9fafb]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#111827]">
+                      {CATEGORY_SHORT_LABELS[b.category]}{" "}
+                      <span className="num text-[#4b5563] font-normal">
+                        ({b.percent}%)
+                      </span>
+                    </span>
+                    <span
+                      className={`num font-bold ${
+                        b.overspent
+                          ? "text-[#b91c1c]"
+                          : isWarning
+                          ? "text-[#b45309]"
+                          : "text-[#15803d]"
+                      }`}
+                    >
+                      {b.overspent
+                        ? `-${formatBDT(b.overspentAmount)} বেশি`
+                        : `${formatBDT(b.remaining)} বাকি`}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 w-full bg-white border border-[#d1d5db] rounded-[2px] overflow-hidden">
+                    <div
+                      className={`h-full ${barColor}`}
+                      style={{ width: `${barWidth}%` }}
+                    />
+                  </div>
+                  <div className="mt-1 flex justify-between text-[10px] text-[#4b5563] num">
+                    <span>খরচ: {formatBDT(b.spent)}</span>
+                    <span>বরাদ্দ: {formatBDT(b.allocated)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Microscope & IC Tool Upgrade Fund Card */}
+        <section className="lg:col-span-4 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden flex flex-col">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between">
+            <h2 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+              <Microscope className="w-3.5 h-3.5 text-[#0f766e]" />
+              মাইক্রোস্কোপ ও IC টুলস ফান্ড
+            </h2>
+          </div>
+          <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+            <div>
+              <div className="flex items-baseline justify-between">
+                <span className="text-[11px] text-[#4b5563]">বর্তমান জমা</span>
+                <span className="num text-xs font-semibold text-[#0f766e]">
+                  {fund.progressPct.toFixed(1)}%
+                </span>
+              </div>
+              <div className="num text-2xl font-bold text-[#111827] mt-0.5">
+                {formatBDT(fund.currentFund)}
+              </div>
+              <div className="text-[11px] text-[#4b5563] num mt-0.5">
+                লক্ষ্যমাত্রা: {formatBDT(fund.goal)}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="h-3.5 w-full bg-[#f3f4f6] border border-[#d1d5db] rounded-[2px] overflow-hidden">
+                <div
+                  className="h-full bg-[#0f766e]"
+                  style={{ width: `${Math.min(100, fund.progressPct)}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[11px] num text-[#4b5563]">
+                <span>বরাদ্দ {formatBDT(fund.toolsAllocated)}</span>
+                <span>খরচ {formatBDT(fund.toolsSpent)}</span>
+              </div>
+            </div>
+
+            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] px-3 py-2 text-xs flex items-center justify-between">
+              <span className="text-[#4b5563]">লক্ষ্যে পৌঁছাতে বাকি:</span>
+              <span className="num font-bold text-[#111827]">
+                {formatBDT(fund.remainingToGoal)}
+              </span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Recent 5 Jobs */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-bold text-[#111827]">
+            সাম্প্রতিক ৫টি রিপেয়ার জব (Recent Jobs)
+          </h2>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onNewJob}
+              className="ledger-btn-primary py-1 px-2.5 text-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              নতুন জব
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("jobs", "ALL")}
+              className="ledger-btn-secondary py-1 px-2.5 text-xs"
+            >
+              সম্পূর্ণ খাতা
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto ledger-scroll">
+          <table className="w-full text-xs text-left border-collapse min-w-[740px]">
+            <thead>
+              <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
+                <th className="px-3 py-2 font-semibold">Job / Seal</th>
+                <th className="px-3 py-2 font-semibold">কাস্টমার</th>
+                <th className="px-3 py-2 font-semibold">মডেল ও সমস্যা</th>
+                <th className="px-3 py-2 font-semibold">স্ট্যাটাস</th>
+                <th className="px-3 py-2 font-semibold">ওয়ারেন্টি</th>
+                <th className="px-3 py-2 font-semibold text-right">বিল</th>
+                <th className="px-3 py-2 font-semibold text-right">বাকি</th>
+                <th className="px-3 py-2 font-semibold text-right">রিসিপ্ট</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e5e7eb]">
+              {recentJobs.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-4 py-6 text-center text-[#4b5563]"
+                  >
+                    কোনো জব নেই।
+                  </td>
+                </tr>
+              ) : (
+                recentJobs.map((job) => {
+                  const warranty = evaluateWarranty(job);
+                  return (
+                    <tr
+                      key={job.id}
+                      className="hover:bg-[#f9fafb] cursor-pointer"
+                      onClick={() => onEditJob(job)}
+                    >
+                      <td className="px-3 py-2">
+                        <div className="font-mono font-semibold text-[#0f766e]">
+                          {job.id}
+                        </div>
+                        <div className="font-mono text-[10px] text-[#4b5563]">
+                          Seal: {job.seal_code || job.id}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-[#111827]">
+                            {job.customer_name}
+                          </span>
+                          <CustomerTypeBadge type={job.customer_type} />
+                        </div>
+                        <div className="num text-[10px] text-[#4b5563]">
+                          {job.customer_phone} · {toShopDateKey(job.created_at)}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium text-[#111827]">
+                          {job.device_model}
+                        </div>
+                        <div className="text-[11px] text-[#4b5563]">
+                          {job.problem}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <JobStatusBadge status={job.status} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <WarrantyBadge evaluation={warranty} />
+                      </td>
+                      <td className="px-3 py-2 text-right num font-semibold text-[#111827]">
+                        {formatBDT(job.service_charge)}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right num font-semibold ${
+                          job.due_amount > 0
+                            ? "text-[#b45309]"
+                            : "text-[#15803d]"
+                        }`}
+                      >
+                        {formatBDT(job.due_amount)}
+                      </td>
+                      <td
+                        className="px-3 py-2 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onOpenReceipt(job)}
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-white px-2 py-1 text-[11px] text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
+                          title="রিসিপ্ট দেখুন"
+                        >
+                          <ReceiptText className="w-3 h-3" />
+                          রিসিপ্ট
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

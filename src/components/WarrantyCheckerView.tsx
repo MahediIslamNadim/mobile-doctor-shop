@@ -1,0 +1,370 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  ReceiptText,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  ShieldX,
+} from "lucide-react";
+import { useLedger } from "@/context/LedgerContext";
+import { formatBDT, formatDateTime, toShopDateKey } from "@/lib/format";
+import { RepairJob } from "@/lib/types";
+import {
+  buildWhatsAppUrl,
+  evaluateWarranty,
+  searchJobs,
+} from "@/lib/warranty";
+import { CustomerTypeBadge, JobStatusBadge } from "./StatusBadge";
+
+interface WarrantyCheckerViewProps {
+  onOpenReceipt: (job: RepairJob) => void;
+  onEditJob: (job: RepairJob) => void;
+}
+
+export function WarrantyCheckerView({
+  onOpenReceipt,
+  onEditJob,
+}: WarrantyCheckerViewProps) {
+  const { jobs, jobEvents, settings, updateJobStatus } = useLedger();
+  const [query, setQuery] = useState("");
+
+  const results = useMemo(() => {
+    if (!query.trim()) {
+      // Show warranty-relevant recent jobs by default for quick glance
+      return jobs.slice(0, 6).map((job) => ({ job, score: 0, reasons: [] }));
+    }
+    return searchJobs(jobs, query);
+  }, [jobs, query]);
+
+  const sampleChips = [
+    { label: "SL-A14-88 (সিল কোড)", value: "SL-A14-88" },
+    { label: "5566 (শেষ ৪ ডিজিট)", value: "5566" },
+    { label: "MD-1001 (মেয়াদ শেষ)", value: "MD-1001" },
+    { label: "MD-1007 (ডেলিভারি বাকি)", value: "MD-1007" },
+    { label: "864219053812445 (IMEI)", value: "864219053812445" },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {/* Smart Lookup Bar */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-[#111827]">
+              ৪-স্তরের ওয়ারেন্টি যাচাই (Anti-Dispute Warranty Checker)
+            </h2>
+            <p className="text-xs text-[#4b5563] mt-0.5">
+              ডেড ফোন বা IMEI না থাকলেও ভেতরের <span className="font-mono font-semibold text-[#111827]">Seal Code</span>, ফোনের শেষ ৪ ডিজিট, Job ID বা মডেল দিয়ে দ্রুত যাচাই করুন।
+            </p>
+          </div>
+          <span className="text-[11px] font-semibold border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] px-2 py-1 rounded-[4px] num">
+            কাউন্টডাউন লক: ডেলিভারি তারিখ থেকে
+          </span>
+        </div>
+
+        <div className="relative">
+          <Search className="w-4 h-4 text-[#0f766e] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            id="warranty-search-input"
+            className="ledger-input pl-9 pr-16 py-2.5 text-sm font-medium num"
+            placeholder="Seal Code / Job ID / ফোনের শেষ ৪ ডিজিট (যেমন 5566) / IMEI / কাস্টমার নাম / মডেল..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoFocus
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#4b5563] hover:text-[#111827] border border-[#d1d5db] bg-[#f9fafb] px-2 py-0.5 rounded-[4px] cursor-pointer"
+            >
+              ক্লিয়ার
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-[#4b5563] mr-1">দ্রুত টেস্ট:</span>
+          {sampleChips.map((chip) => (
+            <button
+              key={chip.value}
+              type="button"
+              onClick={() => setQuery(chip.value)}
+              className="border border-[#d1d5db] bg-[#f9fafb] hover:border-[#0f766e] hover:text-[#0f766e] rounded-[4px] px-2 py-1 text-[11px] num text-[#111827] cursor-pointer"
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Results Header */}
+      <div className="flex items-center justify-between text-xs text-[#4b5563] px-0.5">
+        <span>
+          {query.trim()
+            ? `"${query}" অনুসন্ধানে পাওয়া গেছে: `
+            : "সাম্প্রতিক জব তালিকা (সার্চ করে নির্দিষ্ট জব যাচাই করুন): "}
+          <strong className="num text-[#111827]">{results.length}টি</strong>
+        </span>
+      </div>
+
+      {/* Verdict Cards */}
+      {results.length === 0 ? (
+        <div className="bg-white border border-[#d1d5db] rounded-[6px] p-8 text-center text-xs text-[#4b5563]">
+          <AlertCircle className="w-6 h-6 mx-auto mb-2 text-[#4b5563]" />
+          <p className="font-semibold text-[#111827]">
+            কোনো মিল পাওয়া যায়নি
+          </p>
+          <p className="mt-1">
+            সিল কোড বানান, ফোনের শেষ ৪ ডিজিট অথবা মডেলের নাম দিয়ে আবার চেষ্টা করুন।
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {results.map(({ job, reasons }) => {
+            const w = evaluateWarranty(job);
+            const events = jobEvents[job.id] || [];
+            const waUrl = buildWhatsAppUrl(job, settings);
+
+            const verdictStyle = {
+              valid: {
+                box: "border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]",
+                accent: "border-l-[#15803d]",
+                Icon: ShieldCheck,
+              },
+              expired: {
+                box: "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]",
+                accent: "border-l-[#b91c1c]",
+                Icon: ShieldX,
+              },
+              not_delivered: {
+                box: "border-[#fde68a] bg-[#fffbeb] text-[#b45309]",
+                accent: "border-l-[#b45309]",
+                Icon: Clock,
+              },
+              no_warranty: {
+                box: "border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]",
+                accent: "border-l-[#6b7280]",
+                Icon: AlertCircle,
+              },
+            }[w.state];
+
+            const VerdictIcon = verdictStyle.Icon;
+
+            return (
+              <article
+                key={job.id}
+                className={`bg-white border border-[#d1d5db] border-l-4 ${verdictStyle.accent} rounded-[6px] overflow-hidden`}
+              >
+                {/* Unmistakable Verdict Banner */}
+                <div
+                  className={`border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 ${verdictStyle.box}`}
+                >
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-bold">
+                    <VerdictIcon className="w-4 h-4 shrink-0" />
+                    <span className="num">{w.verdictText}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {reasons.map((r) => (
+                      <span
+                        key={r}
+                        className="rounded-[4px] border border-current bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold"
+                      >
+                        মিলেছে: {r}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 4-Layer Proof Grid */}
+                <div className="p-4 grid grid-cols-1 md:grid-cols-12 gap-4 text-xs">
+                  {/* Layer 1: Job / Seal / IMEI */}
+                  <div className="md:col-span-4 space-y-2 border-b md:border-b-0 md:border-r border-[#e5e7eb] pb-3 md:pb-0 md:pr-4">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-sm font-bold text-[#0f766e]">
+                        {job.id}
+                      </span>
+                      <JobStatusBadge status={job.status} />
+                      <CustomerTypeBadge type={job.customer_type} />
+                    </div>
+
+                    <div className="border border-[#111827] bg-[#f9fafb] rounded-[4px] px-2.5 py-1.5">
+                      <div className="text-[10px] text-[#4b5563]">
+                        ১) Internal Seal / Marker Code (প্রধান প্রমাণ)
+                      </div>
+                      <div className="font-mono text-sm font-bold text-[#111827] mt-0.5">
+                        {job.seal_code || job.id}
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] text-[#4b5563]">
+                      <span className="font-semibold text-[#111827]">IMEI:</span>{" "}
+                      <span className="num">
+                        {job.imei || "অনুপস্থিত (ডেড ফোন / স্টিকার নেই — Seal দিয়ে যাচাই)"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Layer 2 & 3: Customer, Device & Delivery-Locked Dates */}
+                  <div className="md:col-span-4 space-y-1.5 border-b md:border-b-0 md:border-r border-[#e5e7eb] pb-3 md:pb-0 md:pr-4">
+                    <div className="text-[#111827] font-semibold">
+                      {job.customer_name} ·{" "}
+                      <span className="num">{job.customer_phone}</span>
+                    </div>
+                    <div className="text-[#111827]">
+                      <span className="font-medium">{job.device_model}</span> —{" "}
+                      <span className="text-[#4b5563]">{job.problem}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1 num text-[11px]">
+                      <div className="border border-[#e5e7eb] bg-[#f9fafb] rounded-[4px] px-2 py-1">
+                        <div className="text-[10px] text-[#4b5563]">জমা তারিখ</div>
+                        <div className="font-semibold text-[#111827]">
+                          {toShopDateKey(job.created_at)}
+                        </div>
+                      </div>
+                      <div className="border border-[#e5e7eb] bg-[#f9fafb] rounded-[4px] px-2 py-1">
+                        <div className="text-[10px] text-[#4b5563]">ডেলিভারি (লকড)</div>
+                        <div className="font-semibold text-[#111827]">
+                          {w.deliveredDate || "এখনো হয়নি"}
+                        </div>
+                      </div>
+                      <div className="border border-[#e5e7eb] bg-[#f9fafb] rounded-[4px] px-2 py-1">
+                        <div className="text-[10px] text-[#4b5563]">অতিবাহিত দিন</div>
+                        <div className="font-semibold text-[#111827]">
+                          {w.daysElapsed !== null ? `${w.daysElapsed} দিন` : "—"}
+                        </div>
+                      </div>
+                      <div className="border border-[#e5e7eb] bg-[#f9fafb] rounded-[4px] px-2 py-1">
+                        <div className="text-[10px] text-[#4b5563]">মেয়াদ শেষ</div>
+                        <div className="font-semibold text-[#111827]">
+                          {w.expiryDate || (job.warranty_days > 0 ? "ডেলিভারি পর" : "নেই")}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Layer 4: Physical Mark, Terms & Actions */}
+                  <div className="md:col-span-4 flex flex-col justify-between space-y-2.5">
+                    <div className="space-y-1.5">
+                      <div>
+                        <span className="text-[10px] font-semibold text-[#4b5563] uppercase">
+                          ৪) ফিজিক্যাল মার্ক / দাগ:
+                        </span>
+                        <div className="text-[#111827] mt-0.5">
+                          {job.device_color_mark || "উল্লেখ নেই"}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold text-[#4b5563]">
+                          শর্তাবলি:
+                        </span>
+                        <div className="text-[11px] text-[#4b5563]">
+                          {job.warranty_condition}
+                        </div>
+                      </div>
+                      <div className="text-[11px] num text-[#4b5563]">
+                        বিল: <strong className="text-[#111827]">{formatBDT(job.service_charge)}</strong> · বাকি:{" "}
+                        <strong
+                          className={
+                            job.due_amount > 0 ? "text-[#b45309]" : "text-[#15803d]"
+                          }
+                        >
+                          {formatBDT(job.due_amount)}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#e5e7eb]">
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-[#15803d] bg-[#f0fdf4] px-2 py-1 text-[11px] font-semibold text-[#15803d] hover:bg-[#dcfce7]"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        WhatsApp প্রমাণ
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => onOpenReceipt(job)}
+                        className="ledger-btn-secondary py-1 px-2 text-[11px]"
+                      >
+                        <ReceiptText className="w-3 h-3" />
+                        প্রিন্ট
+                      </button>
+                      {w.state === "valid" && job.status === "Delivered" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateJobStatus(
+                              job.id,
+                              "Returned",
+                              `ওয়ারেন্টি ক্লেইম রিসিভ — Seal Code ${job.seal_code || job.id} যাচাইকৃত (${w.daysElapsed} দিন অতিবাহিত)`
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-[#fecaca] bg-[#fef2f2] px-2 py-1 text-[11px] font-semibold text-[#b91c1c] hover:bg-[#fee2e2] cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          রিটার্ন মার্ক
+                        </button>
+                      )}
+                      {job.status === "Returned" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateJobStatus(
+                              job.id,
+                              "Delivered",
+                              "ওয়ারেন্টি সার্ভিস শেষে পুনরায় ডেলিভারি (মূল ডেলিভারি তারিখ অপরিবর্তিত)"
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-[#99f6e4] bg-[#f0fdfa] px-2 py-1 text-[11px] font-semibold text-[#0f766e] cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          রি-ডেলিভারি
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onEditJob(job)}
+                        className="ledger-btn-secondary py-1 px-2 text-[11px] ml-auto"
+                      >
+                        বিস্তারিত
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact Event Audit Log when available */}
+                {events.length > 0 && (
+                  <div className="border-t border-[#e5e7eb] bg-[#f9fafb] px-4 py-2 text-[11px]">
+                    <div className="font-semibold text-[#4b5563] mb-1">
+                      সর্বশেষ ইভেন্ট লগ ({events.length}):
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {events.slice(-3).map((ev) => (
+                        <span key={ev.id} className="text-[#111827]">
+                          <span className="font-mono text-[#4b5563]">
+                            [{formatDateTime(ev.created_at)}]
+                          </span>{" "}
+                          {ev.note}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

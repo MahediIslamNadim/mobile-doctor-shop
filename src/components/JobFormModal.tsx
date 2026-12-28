@@ -1,0 +1,572 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { X, AlertTriangle, Clock } from "lucide-react";
+import { JobInput, useLedger } from "@/context/LedgerContext";
+import { computeJobFinancials } from "@/lib/calculations";
+import { formatBDT, formatDateTime, toShopDateKey } from "@/lib/format";
+import {
+  COMMON_PROBLEMS,
+  CustomerType,
+  JOB_STATUSES,
+  JobStatus,
+  RepairJob,
+  WARRANTY_OPTIONS,
+  WarrantyDays,
+} from "@/lib/types";
+
+interface JobFormModalProps {
+  open: boolean;
+  editingJob: RepairJob | null;
+  onClose: () => void;
+  onSaved?: (job: RepairJob) => void;
+}
+
+export function JobFormModal({
+  open,
+  editingJob,
+  onClose,
+  onSaved,
+}: JobFormModalProps) {
+  const { settings, createJob, updateJob, jobEvents } = useLedger();
+
+  const nextJobId = `MD-${settings.next_job_number || 1001}`;
+
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerType, setCustomerType] = useState<CustomerType>("Retail");
+  const [deviceModel, setDeviceModel] = useState("");
+  const [problem, setProblem] = useState("");
+  const [imei, setImei] = useState("");
+  const [sealCode, setSealCode] = useState(nextJobId);
+  const [deviceColorMark, setDeviceColorMark] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [status, setStatus] = useState<JobStatus>("Pending");
+  const [serviceCharge, setServiceCharge] = useState("0");
+  const [partsCost, setPartsCost] = useState("0");
+  const [paidAmount, setPaidAmount] = useState("0");
+  const [warrantyDays, setWarrantyDays] = useState<WarrantyDays>(30);
+  const [warrantyCondition, setWarrantyCondition] = useState(
+    settings.default_warranty_condition
+  );
+  const [notes, setNotes] = useState("");
+  const [recordPartsExpense, setRecordPartsExpense] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setSaving(false);
+    if (editingJob) {
+      setCustomerName(editingJob.customer_name);
+      setCustomerPhone(editingJob.customer_phone);
+      setCustomerType(editingJob.customer_type);
+      setDeviceModel(editingJob.device_model);
+      setProblem(editingJob.problem);
+      setImei(editingJob.imei || "");
+      setSealCode(editingJob.seal_code || editingJob.id);
+      setDeviceColorMark(editingJob.device_color_mark || "");
+      setPhotoUrl(editingJob.photo_url || "");
+      setStatus(editingJob.status);
+      setServiceCharge(String(editingJob.service_charge));
+      setPartsCost(String(editingJob.parts_cost));
+      setPaidAmount(String(editingJob.paid_amount));
+      setWarrantyDays(editingJob.warranty_days);
+      setWarrantyCondition(
+        editingJob.warranty_condition || settings.default_warranty_condition
+      );
+      setNotes(editingJob.notes || "");
+      setRecordPartsExpense(false); // Avoid duplicate expense on edits unless explicitly checked
+    } else {
+      const id = `MD-${settings.next_job_number || 1001}`;
+      setCustomerName("");
+      setCustomerPhone("");
+      setCustomerType("Retail");
+      setDeviceModel("");
+      setProblem("");
+      setImei("");
+      setSealCode(id);
+      setDeviceColorMark("");
+      setPhotoUrl("");
+      setStatus("Pending");
+      setServiceCharge("");
+      setPartsCost("0");
+      setPaidAmount("0");
+      setWarrantyDays(30);
+      setWarrantyCondition(settings.default_warranty_condition);
+      setNotes("");
+      setRecordPartsExpense(true);
+    }
+  }, [open, editingJob, settings.next_job_number, settings.default_warranty_condition]);
+
+  if (!open) return null;
+
+  const parsedCharge = Number(serviceCharge) || 0;
+  const parsedParts = Number(partsCost) || 0;
+  const parsedPaid = Number(paidAmount) || 0;
+  const financials = computeJobFinancials(parsedCharge, parsedParts, parsedPaid);
+  const events = editingJob ? jobEvents[editingJob.id] || [] : [];
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!customerName.trim()) {
+      setError("কাস্টমারের নাম দিন।");
+      return;
+    }
+    if (!customerPhone.trim() || customerPhone.replace(/\D/g, "").length < 4) {
+      setError("সঠিক ফোন নম্বর দিন (কমপক্ষে শেষ ৪ ডিজিট)।");
+      return;
+    }
+    if (!deviceModel.trim()) {
+      setError("মোবাইল মডেল লিখুন।");
+      return;
+    }
+    if (!problem.trim()) {
+      setError("সমস্যার বিবরণ লিখুন।");
+      return;
+    }
+    // Mandatory seal_code on warranty jobs per AGENTS.md & PRD Section 4
+    const finalSeal = sealCode.trim() || (editingJob ? editingJob.id : nextJobId);
+    if (warrantyDays > 0 && !finalSeal) {
+      setError("ওয়ারেন্টি জবে Seal / Marker Code বাধ্যতামূলক।");
+      return;
+    }
+    if (parsedCharge < 0 || parsedParts < 0 || parsedPaid < 0) {
+      setError("টাকার পরিমাণ ঋণাত্মক হতে পারবে না।");
+      return;
+    }
+
+    setSaving(true);
+    const input: JobInput = {
+      customer_name: customerName,
+      customer_phone: customerPhone,
+      customer_type: customerType,
+      device_model: deviceModel,
+      problem,
+      imei,
+      seal_code: finalSeal,
+      device_color_mark: deviceColorMark,
+      photo_url: photoUrl,
+      status,
+      service_charge: parsedCharge,
+      parts_cost: parsedParts,
+      paid_amount: parsedPaid,
+      warranty_days: warrantyDays,
+      warranty_condition: warrantyCondition,
+      notes,
+      recordPartsExpense,
+    };
+
+    try {
+      const saved = editingJob
+        ? await updateJob(editingJob.id, input)
+        : await createJob(input);
+      if (saved && onSaved) onSaved(saved);
+      onClose();
+    } catch {
+      setError("জব সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।");
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 sm:p-6 overflow-y-auto no-print"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="job-modal-title"
+    >
+      <div className="w-full max-w-2xl bg-white border border-[#d1d5db] rounded-[6px] my-auto overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-3">
+          <div className="flex items-center gap-2">
+            <h2 id="job-modal-title" className="text-sm font-bold text-[#111827]">
+              {editingJob ? `জব এডিট — ${editingJob.id}` : "নতুন রিপেয়ার জব এন্ট্রি"}
+            </h2>
+            <span className="font-mono text-xs border border-[#d1d5db] bg-white px-1.5 py-0.5 rounded-[4px] text-[#0f766e] font-semibold">
+              {editingJob ? editingJob.id : nextJobId}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 text-[#4b5563] hover:text-[#111827] rounded-[4px]"
+            aria-label="বন্ধ করুন"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+          {error && (
+            <div className="border border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] rounded-[4px] px-3 py-2 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Customer info */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-5">
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                কাস্টমার নাম <span className="text-[#b91c1c]">*</span>
+              </label>
+              <input
+                type="text"
+                id="job-customer-name"
+                className="ledger-input"
+                placeholder="যেমন: রফিকুল ইসলাম / মালেক টেলিকম"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                ফোন নম্বর <span className="text-[#b91c1c]">*</span>
+              </label>
+              <input
+                type="tel"
+                id="job-customer-phone"
+                className="ledger-input num"
+                placeholder="017XXXXXXXX"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                required
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                কাস্টমার ধরন
+              </label>
+              <select
+                id="job-customer-type"
+                className="ledger-select w-full"
+                value={customerType}
+                onChange={(e) => setCustomerType(e.target.value as CustomerType)}
+              >
+                <option value="Retail">Retail (খুচরা)</option>
+                <option value="B2B">B2B (পার্টনার দোকান)</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Device & Problem */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div className="sm:col-span-5">
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                মোবাইল মডেল <span className="text-[#b91c1c]">*</span>
+              </label>
+              <input
+                type="text"
+                id="job-device-model"
+                className="ledger-input"
+                placeholder="যেমন: Redmi Note 11"
+                value={deviceModel}
+                onChange={(e) => setDeviceModel(e.target.value)}
+                required
+              />
+            </div>
+            <div className="sm:col-span-7">
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                সমস্যা / কাজ <span className="text-[#b91c1c]">*</span>
+              </label>
+              <input
+                type="text"
+                id="job-problem"
+                list="common-problems-list"
+                className="ledger-input"
+                placeholder="যেমন: Display Change, Charging IC Repair, FRP Unlock"
+                value={problem}
+                onChange={(e) => setProblem(e.target.value)}
+                required
+              />
+              <datalist id="common-problems-list">
+                {COMMON_PROBLEMS.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {/* Anti-Dispute Warranty Verification Layer */}
+          <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-1">
+              <span className="text-xs font-bold text-[#0f766e]">
+                ওয়ারেন্টি ও শনাক্তকরণ তথ্য (Anti-Dispute Verification)
+              </span>
+              <span className="text-[11px] text-[#4b5563]">
+                IMEI ঐচ্ছিক — ডেড ফোন হলেও Seal Code দিয়ে যাচাই হবে
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  Seal / Marker Code{" "}
+                  {warrantyDays > 0 && <span className="text-[#b91c1c]">*</span>}
+                </label>
+                <input
+                  type="text"
+                  id="job-seal-code"
+                  className="ledger-input num font-semibold"
+                  placeholder={editingJob ? editingJob.id : nextJobId}
+                  value={sealCode}
+                  onChange={(e) => setSealCode(e.target.value)}
+                  required={warrantyDays > 0}
+                />
+                <p className="text-[10px] text-[#4b5563] mt-0.5">
+                  ফ্লেক্স বা ভেতরের স্টিকারে এই কোড লিখুন
+                </p>
+              </div>
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  IMEI (ঐচ্ছিক)
+                </label>
+                <input
+                  type="text"
+                  id="job-imei"
+                  className="ledger-input num"
+                  placeholder="ফাঁকা রাখলেও হবে (*#06#)"
+                  value={imei}
+                  onChange={(e) => setImei(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  ওয়ারেন্টি মেয়াদ (ডেলিভারি থেকে)
+                </label>
+                <select
+                  id="job-warranty-days"
+                  className="ledger-select w-full num"
+                  value={warrantyDays}
+                  onChange={(e) =>
+                    setWarrantyDays(Number(e.target.value) as WarrantyDays)
+                  }
+                >
+                  {WARRANTY_OPTIONS.map((d) => (
+                    <option key={d} value={d}>
+                      {d === 0 ? "0 দিন (ওয়ারেন্টি নেই)" : `${d} দিন`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-7">
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  ফিজিক্যাল মার্ক / রঙ / দাগ (ঐচ্ছিক)
+                </label>
+                <input
+                  type="text"
+                  id="job-physical-mark"
+                  className="ledger-input"
+                  placeholder="যেমন: নীল বডি, ব্যাকগ্লাসের নিচের ডান কোণায় ফাটল"
+                  value={deviceColorMark}
+                  onChange={(e) => setDeviceColorMark(e.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-5">
+                <label className="block text-xs font-semibold text-[#111827] mb-1">
+                  ছবির লিংক (ঐচ্ছিক URL)
+                </label>
+                <input
+                  type="url"
+                  id="job-photo-url"
+                  className="ledger-input"
+                  placeholder="https://..."
+                  value={photoUrl}
+                  onChange={(e) => setPhotoUrl(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                ওয়ারেন্টি শর্তাবলি
+              </label>
+              <input
+                type="text"
+                id="job-warranty-condition"
+                className="ledger-input text-xs"
+                value={warrantyCondition}
+                onChange={(e) => setWarrantyCondition(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Financials & Status */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                সার্ভিস চার্জ (৳)
+              </label>
+              <input
+                type="number"
+                id="job-service-charge"
+                min="0"
+                step="1"
+                className="ledger-input num font-semibold"
+                placeholder="0"
+                value={serviceCharge}
+                onChange={(e) => setServiceCharge(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                পার্টস খরচ (৳)
+              </label>
+              <input
+                type="number"
+                id="job-parts-cost"
+                min="0"
+                step="1"
+                className="ledger-input num"
+                placeholder="0"
+                value={partsCost}
+                onChange={(e) => setPartsCost(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                নগদ জমা (৳)
+              </label>
+              <input
+                type="number"
+                id="job-paid-amount"
+                min="0"
+                step="1"
+                className="ledger-input num"
+                placeholder="0"
+                value={paidAmount}
+                onChange={(e) => setPaidAmount(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#111827] mb-1">
+                জব স্ট্যাটাস
+              </label>
+              <select
+                id="job-status"
+                className="ledger-select w-full"
+                value={status}
+                onChange={(e) => setStatus(e.target.value as JobStatus)}
+              >
+                {JOB_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Live financial summary strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] px-3 py-2 text-xs">
+            <div className="flex items-center gap-4 flex-wrap">
+              <span>
+                বাকি (Due):{" "}
+                <strong
+                  className={`num ${
+                    financials.due_amount > 0 ? "text-[#b45309]" : "text-[#15803d]"
+                  }`}
+                >
+                  {formatBDT(financials.due_amount)}
+                </strong>
+              </span>
+              <span>
+                নিট লাভ:{" "}
+                <strong
+                  className={`num ${
+                    financials.net_profit >= 0 ? "text-[#15803d]" : "text-[#b91c1c]"
+                  }`}
+                >
+                  {formatBDT(financials.net_profit)}
+                </strong>
+              </span>
+              {editingJob?.delivered_at && (
+                <span className="text-[#4b5563] num">
+                  ডেলিভারি লকড: {toShopDateKey(editingJob.delivered_at)}
+                </span>
+              )}
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-[#111827] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={recordPartsExpense}
+                onChange={(e) => setRecordPartsExpense(e.target.checked)}
+                className="accent-[#0f766e]"
+              />
+              <span className="text-[11px]">
+                {editingJob
+                  ? "অতিরিক্ত পার্টস খরচ ক্যাশবুকে যোগ করুন"
+                  : "পার্টস খরচ ক্যাশবুকে অটো এন্ট্রি করুন"}
+              </span>
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#111827] mb-1">
+              নোট (লক কোড / সিম ট্রে / অতিরিক্ত তথ্য)
+            </label>
+            <input
+              type="text"
+              id="job-notes"
+              className="ledger-input"
+              placeholder="যেমন: প্যাটার্ন L, সিম ট্রে নেই, ব্যাক কভার আলাদা"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+
+          {editingJob && events.length > 0 && (
+            <div className="border-t border-[#e5e7eb] pt-3">
+              <p className="text-xs font-bold text-[#111827] mb-2 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[#4b5563]" />
+                জব ইভেন্ট লগ (Audit History)
+              </p>
+              <div className="space-y-1 max-h-32 overflow-y-auto ledger-scroll pr-1">
+                {events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="text-[11px] flex items-start justify-between gap-2 border-b border-[#f3f4f6] py-1"
+                  >
+                    <span className="text-[#111827]">{ev.note}</span>
+                    <span className="font-mono text-[#4b5563] shrink-0">
+                      {formatDateTime(ev.created_at)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 border-t border-[#e5e7eb] pt-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="ledger-btn-secondary"
+            >
+              বাতিল
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="ledger-btn-primary"
+              id="job-save-btn"
+            >
+              {saving
+                ? "সংরক্ষণ হচ্ছে..."
+                : editingJob
+                ? "আপডেট সংরক্ষণ করুন"
+                : "জব সেভ করুন"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,430 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Database,
+  Download,
+  Lock,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Upload,
+} from "lucide-react";
+import { useLedger } from "@/context/LedgerContext";
+import {
+  buildJobsCsv,
+  buildJsonBackup,
+  buildTransactionsCsv,
+  triggerFileDownload,
+  validateJsonBackup,
+} from "@/lib/backup";
+import { todayDateKey } from "@/lib/format";
+import { LedgerBackupPayload } from "@/lib/types";
+
+export function SettingsBackupView() {
+  const {
+    authMode,
+    ownerEmailHint,
+    ownerEmailConfigured,
+    userEmail,
+    syncStatus,
+    jobs,
+    jobEvents,
+    transactions,
+    settings,
+    updateSettings,
+    restoreBackup,
+    resetDemoData,
+    setPreviewLocked,
+    signOutOwner,
+    showToast,
+  } = useLedger();
+
+  const [shopName, setShopName] = useState(settings.shop_name);
+  const [shopLocation, setShopLocation] = useState(settings.shop_location);
+  const [shopPhone, setShopPhone] = useState(settings.shop_phone);
+  const [defaultCondition, setDefaultCondition] = useState(
+    settings.default_warranty_condition
+  );
+
+  const [pendingRestore, setPendingRestore] = useState<LedgerBackupPayload | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setShopName(settings.shop_name);
+    setShopLocation(settings.shop_location);
+    setShopPhone(settings.shop_phone);
+    setDefaultCondition(settings.default_warranty_condition);
+  }, [settings]);
+
+  const handleSaveShopInfo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await updateSettings({
+      shop_name: shopName.trim() || "Mobile Doctor",
+      shop_location: shopLocation.trim(),
+      shop_phone: shopPhone.trim(),
+      default_warranty_condition: defaultCondition.trim(),
+    });
+  };
+
+  const handleExportJson = () => {
+    const payload = buildJsonBackup(jobs, jobEvents, transactions, settings);
+    const filename = `mobile-doctor-backup-${todayDateKey()}.json`;
+    triggerFileDownload(
+      JSON.stringify(payload, null, 2),
+      filename,
+      "application/json;charset=utf-8"
+    );
+    showToast(`JSON ব্যাকআপ ডাউনলোড হয়েছে: ${filename}`);
+  };
+
+  const handleExportJobsCsv = () => {
+    const csv = buildJobsCsv(jobs);
+    const filename = `mobile-doctor-jobs-${todayDateKey()}.csv`;
+    triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
+    showToast(`রিপেয়ার জব CSV ডাউনলোড হয়েছে (Excel/Sheets Ready)`);
+  };
+
+  const handleExportTxCsv = () => {
+    const csv = buildTransactionsCsv(transactions);
+    const filename = `mobile-doctor-cashbook-${todayDateKey()}.csv`;
+    triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
+    showToast(`ক্যাশবুক CSV ডাউনলোড হয়েছে (Excel/Sheets Ready)`);
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setRestoreError(null);
+    setPendingRestore(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const result = validateJsonBackup(text);
+      if (!result.ok) {
+        setRestoreError(result.error);
+      } else {
+        setPendingRestore(result.data);
+      }
+    } catch {
+      setRestoreError("ফাইল পড়া যায়নি।");
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingRestore) return;
+    await restoreBackup(pendingRestore);
+    setPendingRestore(null);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Backup & Export */}
+        <section className="lg:col-span-7 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center gap-2">
+            <Database className="w-4 h-4 text-[#0f766e]" />
+            <h2 className="text-xs font-bold text-[#111827]">
+              ব্যাকআপ ও এক্সপোর্ট (JSON / Excel CSV)
+            </h2>
+          </div>
+
+          <div className="p-4 space-y-4 text-xs">
+            <div className="grid grid-cols-3 gap-2 border border-[#e5e7eb] bg-[#f9fafb] rounded-[4px] p-2.5 text-center num">
+              <div>
+                <div className="text-[10px] text-[#4b5563]">মোট জব</div>
+                <div className="text-base font-bold text-[#111827]">{jobs.length}</div>
+              </div>
+              <div className="border-x border-[#e5e7eb]">
+                <div className="text-[10px] text-[#4b5563]">মোট লেনদেন</div>
+                <div className="text-base font-bold text-[#111827]">
+                  {transactions.length}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-[#4b5563]">পরবর্তী জব ID</div>
+                <div className="text-base font-bold text-[#0f766e]">
+                  MD-{settings.next_job_number}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-semibold text-[#111827]">
+                ১) ডাউনলোড / এক্সপোর্ট
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  className="ledger-btn-primary text-xs"
+                  id="export-json-btn"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  সম্পূর্ণ JSON ব্যাকআপ
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportJobsCsv}
+                  className="ledger-btn-secondary text-xs"
+                  id="export-jobs-csv-btn"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  রিপেয়ার জব CSV (UTF-8)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportTxCsv}
+                  className="ledger-btn-secondary text-xs"
+                  id="export-tx-csv-btn"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  ক্যাশবুক CSV (UTF-8)
+                </button>
+              </div>
+              <p className="text-[11px] text-[#4b5563]">
+                CSV ফাইলে UTF-8 BOM যুক্ত আছে — Microsoft Excel ও Google Sheets-এ বাংলা ফন্ট সঠিকভাবে দেখাবে এবং ফোন নম্বরের শুরুর শূন্য অক্ষত থাকবে।
+              </p>
+            </div>
+
+            <div className="border-t border-[#e5e7eb] pt-4 space-y-2">
+              <div className="font-semibold text-[#111827]">
+                ২) JSON ব্যাকআপ রিস্টোর (Import)
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleFileChange}
+                className="hidden"
+                id="restore-json-input"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="ledger-btn-secondary text-xs"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                JSON ব্যাকআপ ফাইল নির্বাচন করুন
+              </button>
+
+              {restoreError && (
+                <div className="border border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] rounded-[4px] px-3 py-2 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{restoreError}</span>
+                </div>
+              )}
+
+              {pendingRestore && (
+                <div className="border border-[#fde68a] bg-[#fffbeb] rounded-[4px] p-3 space-y-2">
+                  <div className="font-semibold text-[#b45309]">
+                    রিস্টোর নিশ্চিত করুন (বর্তমান ডাটা প্রতিস্থাপন হবে):
+                  </div>
+                  <div className="text-[#111827] num">
+                    জব: <strong>{pendingRestore.jobs.length}টি</strong> · লেনদেন:{" "}
+                    <strong>{pendingRestore.transactions.length}টি</strong> ·
+                    এক্সপোর্ট তারিখ:{" "}
+                    <strong>{pendingRestore.exported_at.slice(0, 10)}</strong>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleConfirmRestore}
+                      className="ledger-btn-primary text-xs"
+                    >
+                      হ্যাঁ, রিস্টোর করুন
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingRestore(null)}
+                      className="ledger-btn-secondary text-xs"
+                    >
+                      বাতিল
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {authMode === "local-preview" && (
+              <div className="border-t border-[#e5e7eb] pt-3 flex items-center justify-between flex-wrap gap-2">
+                <span className="text-[11px] text-[#4b5563]">
+                  লোকাল প্রিভিউর নমুনা ডাটা পুনরায় আনতে চাইলে:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "বর্তমান লোকাল ডাটা মুছে নমুনা ডাটা রিসেট করতে চান?"
+                      )
+                    ) {
+                      resetDemoData();
+                    }
+                  }}
+                  className="ledger-btn-danger text-xs py-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  ডেমো ডাটা রিসেট
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Owner Security & Firebase Status */}
+        <section className="lg:col-span-5 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#0f766e]" />
+            <h2 className="text-xs font-bold text-[#111827]">
+              নিরাপত্তা ও মালিক লক স্ট্যাটাস (OWNER_EMAIL)
+            </h2>
+          </div>
+
+          <div className="p-4 space-y-3 text-xs">
+            <div className="divide-y divide-[#e5e7eb] border border-[#e5e7eb] rounded-[4px]">
+              <div className="px-3 py-2 flex items-center justify-between gap-2">
+                <span className="text-[#4b5563]">স্টোরেজ মোড:</span>
+                <span
+                  className={`font-semibold rounded-[4px] border px-1.5 py-0.5 text-[10px] ${
+                    authMode === "firebase"
+                      ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]"
+                      : "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
+                  }`}
+                >
+                  {authMode === "firebase"
+                    ? "Cloud Firestore (লাইভ)"
+                    : "Local Storage (প্রিভিউ মোড)"}
+                </span>
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between gap-2">
+                <span className="text-[#4b5563]">সিঙ্ক অবস্থা:</span>
+                <span className="font-mono text-[#111827] font-medium">
+                  {syncStatus}
+                </span>
+              </div>
+              <div className="px-3 py-2 flex items-center justify-between gap-2">
+                <span className="text-[#4b5563]">OWNER_EMAIL কনফিগার:</span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#111827]">
+                  {ownerEmailConfigured ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#15803d]" />
+                      <span className="font-mono">{ownerEmailHint}</span>
+                    </>
+                  ) : (
+                    <span className="text-[#b45309]">সেট করা হয়নি</span>
+                  )}
+                </span>
+              </div>
+              {userEmail && (
+                <div className="px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="text-[#4b5563]">বর্তমান অ্যাকাউন্ট:</span>
+                  <span className="font-mono text-[#111827]">{userEmail}</span>
+                </div>
+              )}
+            </div>
+
+            {authMode === "local-preview" ? (
+              <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3 space-y-2 text-[11px] text-[#4b5563]">
+                <p className="font-semibold text-[#111827]">
+                  Cloud Firestore ও Google Sign-In চালু করতে:
+                </p>
+                <p>
+                  প্রজেক্ট রুটের <code className="font-mono text-[#111827]">.env.example</code> কপি করে <code className="font-mono text-[#111827]">.env.local</code> তৈরি করুন এবং Firebase ওয়েব কনফিগ ও <code className="font-mono text-[#111827]">OWNER_EMAIL</code> বসান। পাশাপাশি <code className="font-mono text-[#111827]">firestore.rules</code> ডেপ্লয় করুন।
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewLocked(true)}
+                  className="ledger-btn-secondary w-full text-xs mt-1"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  মালিক লক স্ক্রিন প্রিভিউ করুন
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={signOutOwner}
+                className="ledger-btn-danger w-full text-xs"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                সাইন-আউট করুন
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Shop Profile & Receipt Configuration */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5">
+          <h2 className="text-xs font-bold text-[#111827]">
+            দোকান ও রিসিপ্ট তথ্য (Thermal Print / WhatsApp)
+          </h2>
+        </div>
+
+        <form onSubmit={handleSaveShopInfo} className="p-4 space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-[#111827] mb-1">
+                দোকানের নাম
+              </label>
+              <input
+                type="text"
+                className="ledger-input"
+                value={shopName}
+                onChange={(e) => setShopName(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-[#111827] mb-1">
+                ঠিকানা
+              </label>
+              <input
+                type="text"
+                className="ledger-input"
+                value={shopLocation}
+                onChange={(e) => setShopLocation(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-[#111827] mb-1">
+                দোকানের ফোন নম্বর
+              </label>
+              <input
+                type="text"
+                className="ledger-input num"
+                value={shopPhone}
+                onChange={(e) => setShopPhone(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#111827] mb-1">
+              ডিফল্ট ওয়ারেন্টি শর্তাবলি
+            </label>
+            <input
+              type="text"
+              className="ledger-input"
+              value={defaultCondition}
+              onChange={(e) => setDefaultCondition(e.target.value)}
+            />
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-[#e5e7eb]">
+            <button type="submit" className="ledger-btn-primary text-xs">
+              <Save className="w-3.5 h-3.5" />
+              দোকানের তথ্য সংরক্ষণ করুন
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
