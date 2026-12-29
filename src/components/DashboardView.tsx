@@ -7,6 +7,7 @@ import {
   Banknote,
   CalendarCheck2,
   CheckCircle2,
+  Clock,
   MessageCircle,
   Microscope,
   Package,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/types";
 import { evaluateWarranty } from "@/lib/warranty";
 import { CustomerTypeBadge, JobStatusBadge, WarrantyBadge } from "./StatusBadge";
+import { DueAgingModal } from "./DueAgingModal";
 
 interface DashboardViewProps {
   onNavigate: (tab: ActiveTab, statusFilter?: JobStatus | "ALL") => void;
@@ -57,6 +59,7 @@ export function DashboardView({
   onOpenDailyClosing,
 }: DashboardViewProps) {
   const [queueTab, setQueueTab] = useState<"ready" | "due">("ready");
+  const [dueAgingOpen, setDueAgingOpen] = useState(false);
   const { jobs, transactions, inventoryParts, settings } = useLedger();
 
   const kpis = computeDashboardKPIs(jobs, transactions);
@@ -237,15 +240,26 @@ export function DashboardView({
               ডেলিভার্ড: {dailySummary.jobsDeliveredCount}টি
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onOpenDailyClosing}
-            className="ledger-btn-primary py-1 px-2.5 text-xs"
-            id="dashboard-daily-closing-btn"
-          >
-            <CalendarCheck2 className="w-3.5 h-3.5" />
-            দৈনিক ক্লোজিং শিট
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDueAgingOpen(true)}
+              className="ledger-btn-secondary py-1 px-2.5 text-xs border-[#fde68a] bg-[#fffbeb] text-[#b45309] hover:bg-[#fef3c7]"
+              id="dashboard-due-aging-btn"
+            >
+              <Clock className="w-3.5 h-3.5" />
+              বকেয়া আদায় হাব
+            </button>
+            <button
+              type="button"
+              onClick={onOpenDailyClosing}
+              className="ledger-btn-primary py-1 px-2.5 text-xs"
+              id="dashboard-daily-closing-btn"
+            >
+              <CalendarCheck2 className="w-3.5 h-3.5" />
+              দৈনিক ক্লোজিং শিট
+            </button>
+          </div>
         </div>
 
         {/* Sub-tabs for Ready Pickup vs Due Follow-up */}
@@ -785,6 +799,12 @@ export function DashboardView({
           </table>
         </div>
       </section>
+
+      <DueAgingModal
+        open={dueAgingOpen}
+        onClose={() => setDueAgingOpen(false)}
+        onCollectDue={onCollectDue}
+      />
     </div>
   );
 }
