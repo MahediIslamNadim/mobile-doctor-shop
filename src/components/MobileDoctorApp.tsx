@@ -17,6 +17,7 @@ import {
   Search,
   ShieldCheck,
   Store,
+  Users,
   Wallet,
   WifiOff,
   X,
@@ -34,6 +35,7 @@ import { B2BStatementModal } from "./B2BStatementModal";
 import { BalanceSheetModal } from "./BalanceSheetModal";
 import { BudgetFundView } from "./BudgetFundView";
 import { CashbookView } from "./CashbookView";
+import { CustomerDirectoryModal } from "./CustomerDirectoryModal";
 import { DailyClosingModal } from "./DailyClosingModal";
 import { DashboardView } from "./DashboardView";
 import { DuePaymentModal } from "./DuePaymentModal";
@@ -89,6 +91,7 @@ export function MobileDoctorApp() {
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [dailyClosingOpen, setDailyClosingOpen] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
+  const [customerDirOpen, setCustomerDirOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   // Register PWA manifest link, offline Service Worker, and install prompt
@@ -174,6 +177,7 @@ export function MobileDoctorApp() {
         if (shortcutHelpOpen) setShortcutHelpOpen(false);
         if (dailyClosingOpen) setDailyClosingOpen(false);
         if (quoteOpen) setQuoteOpen(false);
+        if (customerDirOpen) setCustomerDirOpen(false);
       } else if (action.type === "switch_tab") {
         e.preventDefault();
         if (action.tab === "jobs") setRegisterStatusFilter("ALL");
@@ -183,7 +187,7 @@ export function MobileDoctorApp() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen]);
+  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen, customerDirOpen]);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -295,6 +299,16 @@ export function MobileDoctorApp() {
                 <span>অ্যাপ ইনস্টল</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setCustomerDirOpen(true)}
+              className="hidden md:inline-flex ledger-btn-secondary py-1.5 px-2 text-xs"
+              title="কাস্টমার ডাইরেক্টরি ও রিপিট-কাস্টমার CRM"
+              id="header-customers-btn"
+            >
+              <Users className="w-3.5 h-3.5 text-[#4b5563]" />
+              <span className="hidden xl:inline">কাস্টমার</span>
+            </button>
             <button
               type="button"
               onClick={() => setQuoteOpen(true)}
@@ -546,6 +560,13 @@ export function MobileDoctorApp() {
       <QuoteEstimatorModal
         open={quoteOpen}
         onClose={() => setQuoteOpen(false)}
+      />
+
+      <CustomerDirectoryModal
+        open={customerDirOpen}
+        onClose={() => setCustomerDirOpen(false)}
+        onEditJob={handleEditJob}
+        onOpenReceipt={setReceiptJob}
       />
 
       {/* Crisp Flat Toast Notification */}
