@@ -1,12 +1,13 @@
 import fs from "fs";
 import path from "path";
 import { createDefaultSettings, createSeedDataset } from "@/lib/seed";
-import { CashTransaction, JobEvent, RepairJob, ShopSettings } from "@/lib/types";
+import { CashTransaction, InventoryPart, JobEvent, RepairJob, ShopSettings } from "@/lib/types";
 
 export interface ServerLedgerState {
   jobs: RepairJob[];
   job_events: Record<string, JobEvent[]>;
   transactions: CashTransaction[];
+  inventory_parts?: InventoryPart[];
   settings: ShopSettings;
   updated_at?: string;
 }
@@ -73,6 +74,7 @@ export function readServerStore(): ServerLedgerState {
       jobs: seed.jobs,
       job_events: seed.job_events,
       transactions: seed.transactions,
+      inventory_parts: seed.inventory_parts,
       settings: seed.settings,
       updated_at: new Date().toISOString(),
     };
@@ -93,12 +95,15 @@ export function readServerStore(): ServerLedgerState {
       transactions: Array.isArray(parsed.transactions)
         ? parsed.transactions
         : [],
+      inventory_parts: Array.isArray(parsed.inventory_parts)
+        ? parsed.inventory_parts
+        : [],
       settings: {
         ...defaults,
         ...(parsed.settings || {}),
-        budget_rules: {
-          ...defaults.budget_rules,
-          ...(parsed.settings?.budget_rules || {}),
+        rules: {
+          ...defaults.rules,
+          ...(parsed.settings?.rules || {}),
         },
       },
       updated_at: parsed.updated_at || new Date().toISOString(),
@@ -109,6 +114,7 @@ export function readServerStore(): ServerLedgerState {
       jobs: seed.jobs,
       job_events: seed.job_events,
       transactions: seed.transactions,
+      inventory_parts: seed.inventory_parts,
       settings: seed.settings,
       updated_at: new Date().toISOString(),
     };
@@ -124,6 +130,7 @@ export function writeServerStore(next: ServerLedgerState): ServerLedgerState {
         ? next.job_events
         : {},
     transactions: Array.isArray(next.transactions) ? next.transactions : [],
+    inventory_parts: Array.isArray(next.inventory_parts) ? next.inventory_parts : [],
     settings: next.settings || createDefaultSettings(),
     updated_at: new Date().toISOString(),
   };

@@ -4,7 +4,9 @@ import { evaluateWarranty } from "./warranty";
 import {
   CashTransaction,
   CATEGORY_LABELS,
+  InventoryPart,
   JobEvent,
+  PART_CATEGORY_LABELS,
   LedgerBackupPayload,
   RepairJob,
   ShopSettings,
@@ -14,7 +16,8 @@ export function buildJsonBackup(
   jobs: RepairJob[],
   jobEvents: Record<string, JobEvent[]>,
   transactions: CashTransaction[],
-  settings: ShopSettings
+  settings: ShopSettings,
+  inventoryParts: InventoryPart[] = []
 ): LedgerBackupPayload {
   return {
     schema_version: 1,
@@ -23,6 +26,7 @@ export function buildJsonBackup(
     jobs,
     job_events: jobEvents,
     transactions,
+    inventory_parts: inventoryParts,
     settings,
   };
 }
@@ -110,6 +114,9 @@ export function validateJsonBackup(rawText: string): {
           ? (obj.job_events as Record<string, JobEvent[]>)
           : {},
       transactions: obj.transactions as CashTransaction[],
+      inventory_parts: Array.isArray(obj.inventory_parts)
+        ? (obj.inventory_parts as InventoryPart[])
+        : [],
       settings,
     },
   };
@@ -229,4 +236,47 @@ export function triggerFileDownload(
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Generates Excel/Google Sheets compatible UTF-8 BOM CSV for Inventory Parts.
+ */
+export function buildInventoryCsv(parts: InventoryPart[]): string {
+  const headers = [
+    "Part ID",
+    "Part Name",
+    "Category",
+    "Model Compatibility",
+    "Qty In Stock",
+    "Unit Buy Price (BDT)",
+    "Total Value (BDT)",
+    "Low Stock Threshold",
+    "Status",
+    "Notes",
+    "Updated At",
+  ];
+
+  const rows = parts.map((p) => {
+    const status =
+      p.qty_in_stock <= 0
+        ? "Out of Stock"
+        : p.qty_in_stock <= p.low_stock_threshold
+        ? "Low Stock"
+        : "In Stock";
+    return [
+      p.id,
+      p.part_name,
+      PART_CATEGORY_LABELS[p.category] || p.category,
+      p.model_compatibility,
+      p.qty_in_stock,
+      p.unit_buy_price,
+      p.qty_in_stock * p.unit_buy_price,
+      p.low_stock_threshold,
+      status,
+      p.notes || "",
+      toShopDateKey(p.updated_at),
+    ].map(escapeCsvCell);
+  });
+
+  return "\uFEFF" + [headers.map(escapeCsvCell).join(","), ...rows.map((r) => r.join(","))].join("\r\n");
 }

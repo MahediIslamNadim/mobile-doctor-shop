@@ -45,6 +45,8 @@ export interface RepairJob {
   warranty_expires_at: string | null; // Computed strictly from delivered_at + warranty_days
   warranty_condition: string;
   notes: string;
+  used_part_id?: string | null;
+  used_part_qty?: number;
 }
 
 export type JobEventType =
@@ -89,6 +91,7 @@ export interface ShopSettings {
   microscope_starting_fund: number;
   next_job_number: number;
   next_tx_number: number;
+  next_part_number?: number;
   shop_name: string;
   shop_location: string;
   shop_phone: string;
@@ -102,6 +105,7 @@ export interface LedgerBackupPayload {
   jobs: RepairJob[];
   job_events: Record<string, JobEvent[]>;
   transactions: CashTransaction[];
+  inventory_parts?: InventoryPart[];
   settings: ShopSettings;
 }
 
@@ -109,6 +113,7 @@ export type ActiveTab =
   | "dashboard"
   | "jobs"
   | "warranty"
+  | "inventory"
   | "cashbook"
   | "budget"
   | "settings";
@@ -200,3 +205,41 @@ export const COMMON_PROBLEMS = [
   "FRP Unlock",
   "Software Flashing",
 ];
+
+export type PartCategory =
+  | "display"
+  | "battery"
+  | "ic"
+  | "charging"
+  | "accessories"
+  | "other";
+
+export interface InventoryPart {
+  id: string; // e.g., PT-101
+  part_name: string;
+  category: PartCategory;
+  model_compatibility: string;
+  qty_in_stock: number;
+  unit_buy_price: number;
+  low_stock_threshold: number;
+  updated_at: string;
+  notes?: string;
+}
+
+export const PART_CATEGORIES: PartCategory[] = [
+  "display",
+  "battery",
+  "ic",
+  "charging",
+  "accessories",
+  "other",
+];
+
+export const PART_CATEGORY_LABELS: Record<PartCategory, string> = {
+  display: "ডিসপ্লে / টাচ (Display)",
+  battery: "ব্যাটারি (Battery)",
+  ic: "আইসি / চিপ (IC)",
+  charging: "চার্জিং / ফ্লেক্স (Charging)",
+  accessories: "অ্যাক্সেসরিজ (Accessories)",
+  other: "অন্যান্য পার্টস (Other)",
+};
