@@ -6,6 +6,7 @@ import {
   Database,
   LayoutDashboard,
   Lock,
+  Package,
   PieChart,
   Plus,
   ShieldCheck,
@@ -14,11 +15,13 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { todayDateKey } from "@/lib/format";
+import { isLowStock } from "@/lib/inventory";
 import { ActiveTab, JobStatus, RepairJob } from "@/lib/types";
 import { BudgetFundView } from "./BudgetFundView";
 import { CashbookView } from "./CashbookView";
 import { DashboardView } from "./DashboardView";
 import { DuePaymentModal } from "./DuePaymentModal";
+import { InventoryView } from "./InventoryView";
 import { JobFormModal } from "./JobFormModal";
 import { OwnerGate } from "./OwnerGate";
 import { ReceiptModal } from "./ReceiptModal";
@@ -34,6 +37,7 @@ export function MobileDoctorApp() {
     previewLocked,
     signOutOwner,
     jobs,
+    inventoryParts,
     settings,
     toast,
     dismissToast,
@@ -71,6 +75,7 @@ export function MobileDoctorApp() {
     (j) =>
       j.status === "Pending" || j.status === "Working" || j.status === "Ready"
   ).length;
+  const lowStockCount = inventoryParts.filter(isLowStock).length;
 
   const tabs: Array<{
     id: ActiveTab;
@@ -86,6 +91,12 @@ export function MobileDoctorApp() {
       badge: activeJobsCount,
     },
     { id: "warranty", label: "ওয়ারেন্টি চেক", Icon: ShieldCheck },
+    {
+      id: "inventory",
+      label: "পার্টস স্টক",
+      Icon: Package,
+      badge: lowStockCount > 0 ? lowStockCount : undefined,
+    },
     { id: "cashbook", label: "ক্যাশবুক", Icon: Wallet },
     { id: "budget", label: "খরচ লিমিট ও ফান্ড", Icon: PieChart },
     { id: "settings", label: "ব্যাকআপ ও সেটিংস", Icon: Database },
@@ -231,6 +242,8 @@ export function MobileDoctorApp() {
             onEditJob={handleEditJob}
           />
         )}
+
+        {activeTab === "inventory" && <InventoryView />}
 
         {activeTab === "cashbook" && <CashbookView />}
 

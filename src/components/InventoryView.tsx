@@ -1,0 +1,575 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Download,
+  Edit3,
+  Minus,
+  Package,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
+import { InventoryPartInput, useLedger } from "@/context/LedgerContext";
+import { buildInventoryCsv, triggerFileDownload } from "@/lib/backup";
+import { formatBDT, todayDateKey, toShopDateKey } from "@/lib/format";
+import {
+  computeInventorySummary,
+  filterInventoryParts,
+  isLowStock,
+  isOutOfStock,
+} from "@/lib/inventory";
+import {
+  InventoryPart,
+  PART_CATEGORIES,
+  PART_CATEGORY_LABELS,
+  PartCategory,
+} from "@/lib/types";
+
+export function InventoryView() {
+  const {
+    inventoryParts,
+    createInventoryPart,
+    updateInventoryPart,
+    adjustInventoryStock,
+    deleteInventoryPart,
+    showToast,
+  } = useLedger();
+
+  const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<PartCategory | "ALL">("ALL");
+  const [onlyLowStock, setOnlyLowStock] = useState(false);
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingPart, setEditingPart] = useState<InventoryPart | null>(null);
+  const [partName, setPartName] = useState("");
+  const [category, setCategory] = useState<PartCategory>("display");
+  const [modelCompatibility, setModelCompatibility] = useState("");
+  const [qtyInStock, setQtyInStock] = useState("1");
+  const [unitBuyPrice, setUnitBuyPrice] = useState("0");
+  const [lowStockThreshold, setLowStockThreshold] = useState("2");
+  const [notes, setNotes] = useState("");
+  const [recordPurchaseExpense, setRecordPurchaseExpense] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const summary = useMemo(
+    () => computeInventorySummary(inventoryParts),
+    [inventoryParts]
+  );
+
+  const filtered = useMemo(
+    () =>
+      filterInventoryParts(inventoryParts, query, categoryFilter, onlyLowStock),
+    [inventoryParts, query, categoryFilter, onlyLowStock]
+  );
+
+  const openNewModal = () => {
+    setEditingPart(null);
+    setPartName("");
+    setCategory("display");
+    setModelCompatibility("");
+    setQtyInStock("1");
+    setUnitBuyPrice("");
+    setLowStockThreshold("2");
+    setNotes("");
+    setRecordPurchaseExpense(false);
+    setError(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (part: InventoryPart) => {
+    setEditingPart(part);
+    setPartName(part.part_name);
+    setCategory(part.category);
+    setModelCompatibility(part.model_compatibility);
+    setQtyInStock(String(part.qty_in_stock));
+    setUnitBuyPrice(String(part.unit_buy_price));
+    setLowStockThreshold(String(part.low_stock_threshold));
+    setNotes(part.notes || "");
+    setRecordPurchaseExpense(false);
+    setError(null);
+    setModalOpen(true);
+  };
+
+  const handleSavePart = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!partName.trim()) {
+      setError("পার্টসের নাম লিখুন।");
+      return;
+    }
+    if (!modelCompatibility.trim()) {
+      setError("কোন কোন মডেলের সাথে ম্যাচ করে তা লিখুন।");
+      return;
+    }
+    const input: InventoryPartInput = {
+      part_name: partName,
+      category,
+      model_compatibility: modelCompatibility,
+      qty_in_stock: Math.max(0, Number(qtyInStock) || 0),
+      unit_buy_price: Math.max(0, Number(unitBuyPrice) || 0),
+      low_stock_threshold: Math.max(0, Number(lowStockThreshold) || 0),
+      notes,
+      recordPurchaseExpense,
+    };
+    if (editingPart) {
+      await updateInventoryPart(editingPart.id, input);
+    } else {
+      await createInventoryPart(input);
+    }
+    setModalOpen(false);
+    setEditingPart(null);
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildInventoryCsv(inventoryParts);
+    const filename = `mobile-doctor-inventory-${todayDateKey()}.csv`;
+    triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
+    showToast(`পার্টস স্টক CSV ডাউনলোড হয়েছে: ${filename}`);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Low Stock Banner */}
+      {summary.lowStockCount > 0 && (
+        <div className="border border-[#fde68a] bg-[#fffbeb] rounded-[4px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#b45309]">
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              লো-স্টক সতর্কতা: {summary.lowStockCount}টি পার্টস কম আছে
+              {summary.outOfStockCount > 0
+                ? ` (${summary.outOfStockCount}টি একদম শেষ)`
+                : ""}{" "}
+              —{" "}
+              {summary.lowStockParts
+                .slice(0, 3)
+                .map((p) => `${p.part_name} (${p.qty_in_stock}টি)`)
+                .join(", ")}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyLowStock((prev) => !prev)}
+            className="font-semibold underline hover:no-underline cursor-pointer"
+          >
+            {onlyLowStock ? "সব পার্টস দেখুন" : "শুধু লো-স্টক দেখুন"}
+          </button>
+        </div>
+      )}
+
+      {/* Flat 4-Column KPI Strip */}
+      <section
+        aria-label="স্টক সারসংক্ষেপ"
+        className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden"
+      >
+        <div className="grid grid-cols-2 lg:grid-cols-4">
+          <div className="p-3.5 border-b border-r lg:border-b-0 border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              মোট পার্টস আইটেম
+            </div>
+            <div className="num text-xl font-bold text-[#111827] mt-1">
+              {summary.totalSkus}টি
+            </div>
+          </div>
+          <div className="p-3.5 border-b lg:border-b-0 lg:border-r border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              মোট স্টক ইউনিট
+            </div>
+            <div className="num text-xl font-bold text-[#0f766e] mt-1">
+              {summary.totalUnits}টি
+            </div>
+          </div>
+          <div className="p-3.5 border-r border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              মোট স্টক মূল্য (ক্রয়মূল্য)
+            </div>
+            <div className="num text-xl font-bold text-[#15803d] mt-1">
+              {formatBDT(summary.totalStockValue)}
+            </div>
+          </div>
+          <div className="p-3.5">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              লো-স্টক / স্টক শেষ
+            </div>
+            <div
+              className={`num text-xl font-bold mt-1 ${
+                summary.lowStockCount > 0 ? "text-[#b91c1c]" : "text-[#15803d]"
+              }`}
+            >
+              {summary.lowStockCount}টি{" "}
+              <span className="text-xs font-medium text-[#4b5563]">
+                (শেষ: {summary.outOfStockCount})
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Toolbar + Dense Inventory Ledger Table */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Package className="w-4 h-4 text-[#0f766e]" />
+            <h2 className="text-xs font-bold text-[#111827]">
+              পার্টস ইনভেন্টরি খাতা ({filtered.length}টি)
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="ledger-btn-secondary text-xs py-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              CSV
+            </button>
+            <button
+              type="button"
+              onClick={openNewModal}
+              className="ledger-btn-primary text-xs py-1.5"
+              id="add-inventory-part-btn"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              নতুন পার্টস যোগ করুন
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Bar */}
+        <div className="p-3 border-b border-[#e5e7eb] flex flex-wrap items-center gap-2 text-xs">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-[#4b5563] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              className="ledger-input pl-8 text-xs"
+              placeholder="পার্টস নাম, মডেল (Redmi, A12, PMI632) বা ID দিয়ে খুঁজুন..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <select
+            className="ledger-select text-xs"
+            value={categoryFilter}
+            onChange={(e) =>
+              setCategoryFilter(e.target.value as PartCategory | "ALL")
+            }
+          >
+            <option value="ALL">সব ক্যাটাগরি</option>
+            {PART_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {PART_CATEGORY_LABELS[c]}
+              </option>
+            ))}
+          </select>
+          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#d1d5db] rounded-[4px] bg-[#f9fafb] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={onlyLowStock}
+              onChange={(e) => setOnlyLowStock(e.target.checked)}
+              className="accent-[#0f766e]"
+            />
+            <span className="font-medium text-[#111827]">শুধু লো-স্টক</span>
+          </label>
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto ledger-scroll">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#f9fafb] border-b border-[#d1d5db] text-[11px] text-[#4b5563] font-semibold">
+                <th className="py-2 px-3">ID</th>
+                <th className="py-2 px-3">পার্টস ও মডেল</th>
+                <th className="py-2 px-3">ক্যাটাগরি</th>
+                <th className="py-2 px-3 text-right">ক্রয়মূল্য (৳)</th>
+                <th className="py-2 px-3 text-center">স্টক / সীমা</th>
+                <th className="py-2 px-3 text-right">মোট মূল্য</th>
+                <th className="py-2 px-3 text-right">অ্যাকশন</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e5e7eb]">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="py-8 text-center text-[#4b5563] text-xs"
+                  >
+                    কোনো পার্টস পাওয়া যায়নি।
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((part) => {
+                  const out = isOutOfStock(part);
+                  const low = isLowStock(part);
+                  return (
+                    <tr
+                      key={part.id}
+                      className={
+                        out
+                          ? "bg-[#fef2f2]/60"
+                          : low
+                          ? "bg-[#fffbeb]/60"
+                          : "hover:bg-[#f9fafb]"
+                      }
+                    >
+                      <td className="py-2.5 px-3 font-mono font-semibold text-[#0f766e] whitespace-nowrap">
+                        {part.id}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-semibold text-[#111827]">
+                          {part.part_name}
+                        </div>
+                        <div className="text-[11px] text-[#4b5563]">
+                          {part.model_compatibility}
+                          {part.notes ? ` · ${part.notes}` : ""}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-[#4b5563]">
+                        {PART_CATEGORY_LABELS[part.category]}
+                      </td>
+                      <td className="py-2.5 px-3 text-right num font-medium text-[#111827] whitespace-nowrap">
+                        {formatBDT(part.unit_buy_price)}
+                      </td>
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => adjustInventoryStock(part.id, -1)}
+                            disabled={part.qty_in_stock <= 0}
+                            className="w-6 h-6 inline-flex items-center justify-center border border-[#d1d5db] rounded-[4px] bg-white hover:bg-[#f3f4f6] disabled:opacity-40 cursor-pointer"
+                            title="স্টক ১ কমান"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span
+                            className={`num min-w-[42px] text-center font-bold px-1.5 py-0.5 rounded-[4px] border ${
+                              out
+                                ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                                : low
+                                ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
+                                : "border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]"
+                            }`}
+                          >
+                            {part.qty_in_stock}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => adjustInventoryStock(part.id, 1)}
+                            className="w-6 h-6 inline-flex items-center justify-center border border-[#d1d5db] rounded-[4px] bg-white hover:bg-[#f3f4f6] cursor-pointer"
+                            title="স্টক ১ বাড়ান"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="text-[10px] text-[#4b5563] num mt-0.5">
+                          সীমা: ≤{part.low_stock_threshold} ·{" "}
+                          {toShopDateKey(part.updated_at)}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right num font-semibold text-[#111827] whitespace-nowrap">
+                        {formatBDT(part.qty_in_stock * part.unit_buy_price)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(part)}
+                            className="p-1.5 border border-[#d1d5db] rounded-[4px] bg-white hover:bg-[#f3f4f6] text-[#4b5563] cursor-pointer"
+                            title="এডিট"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `${part.part_name} (${part.id}) স্টক থেকে মুছে ফেলতে চান?`
+                                )
+                              ) {
+                                deleteInventoryPart(part.id);
+                              }
+                            }}
+                            className="p-1.5 border border-[#fecaca] rounded-[4px] bg-[#fef2f2] hover:bg-[#fee2e2] text-[#b91c1c] cursor-pointer"
+                            title="মুছে ফেলুন"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Add / Edit Part Modal */}
+      {modalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 sm:p-6 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg bg-white border border-[#d1d5db] rounded-[6px] my-auto overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-3">
+              <h3 className="text-sm font-bold text-[#111827]">
+                {editingPart
+                  ? `পার্টস এডিট — ${editingPart.id}`
+                  : "নতুন পার্টস স্টকে যোগ করুন"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="p-1 text-[#4b5563] hover:text-[#111827]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePart} className="p-4 space-y-3 text-xs">
+              {error && (
+                <div className="border border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] rounded-[4px] px-3 py-2">
+                  {error}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-7">
+                  <label className="block font-semibold text-[#111827] mb-1">
+                    পার্টসের নাম <span className="text-[#b91c1c]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="ledger-input"
+                    placeholder="যেমন: Display Combo (OG) / Charging IC PMI632"
+                    value={partName}
+                    onChange={(e) => setPartName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-5">
+                  <label className="block font-semibold text-[#111827] mb-1">
+                    ক্যাটাগরি
+                  </label>
+                  <select
+                    className="ledger-select w-full"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as PartCategory)}
+                  >
+                    {PART_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {PART_CATEGORY_LABELS[c]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#111827] mb-1">
+                  মডেল কম্প্যাটিবিলিটি <span className="text-[#b91c1c]">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="ledger-input"
+                  placeholder="যেমন: Redmi Note 11 / 11S / Poco M4 Pro"
+                  value={modelCompatibility}
+                  onChange={(e) => setModelCompatibility(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#111827] mb-1">
+                    স্টক সংখ্যা (Qty)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    className="ledger-input num font-semibold"
+                    value={qtyInStock}
+                    onChange={(e) => setQtyInStock(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#111827] mb-1">
+                    প্রতি পিস ক্রয়মূল্য (৳)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    className="ledger-input num"
+                    value={unitBuyPrice}
+                    onChange={(e) => setUnitBuyPrice(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#111827] mb-1">
+                    লো-স্টক সীমা
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    className="ledger-input num"
+                    value={lowStockThreshold}
+                    onChange={(e) => setLowStockThreshold(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#111827] mb-1">
+                  নোট (সাপ্লায়ার / কোয়ালিটি)
+                </label>
+                <input
+                  type="text"
+                  className="ledger-input"
+                  placeholder="যেমন: জিন্দাবাজার সাপ্লায়ার, অরিজিনাল কোয়ালিটি"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+
+              {!editingPart && (
+                <label className="inline-flex items-center gap-2 text-[#111827] cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={recordPurchaseExpense}
+                    onChange={(e) => setRecordPurchaseExpense(e.target.checked)}
+                    className="accent-[#0f766e]"
+                  />
+                  <span>
+                    মোট ক্রয়মূল্য (
+                    {formatBDT(
+                      (Number(qtyInStock) || 0) * (Number(unitBuyPrice) || 0)
+                    )}
+                    ) ক্যাশবুকে পার্টস খরচ হিসেবে যোগ করুন
+                  </span>
+                </label>
+              )}
+
+              <div className="flex justify-end gap-2 border-t border-[#e5e7eb] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="ledger-btn-secondary"
+                >
+                  বাতিল
+                </button>
+                <button type="submit" className="ledger-btn-primary">
+                  {editingPart ? "আপডেট করুন" : "স্টকে সেভ করুন"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

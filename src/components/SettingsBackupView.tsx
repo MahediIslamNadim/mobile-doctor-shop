@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import {
+  buildInventoryCsv,
   buildJobsCsv,
   buildJsonBackup,
   buildTransactionsCsv,
@@ -32,6 +33,7 @@ export function SettingsBackupView() {
     jobs,
     jobEvents,
     transactions,
+    inventoryParts,
     settings,
     updateSettings,
     restoreBackup,
@@ -70,7 +72,7 @@ export function SettingsBackupView() {
   };
 
   const handleExportJson = () => {
-    const payload = buildJsonBackup(jobs, jobEvents, transactions, settings);
+    const payload = buildJsonBackup(jobs, jobEvents, transactions, settings, inventoryParts);
     const filename = `mobile-doctor-backup-${todayDateKey()}.json`;
     triggerFileDownload(
       JSON.stringify(payload, null, 2),
@@ -92,6 +94,13 @@ export function SettingsBackupView() {
     const filename = `mobile-doctor-cashbook-${todayDateKey()}.csv`;
     triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
     showToast(`ক্যাশবুক CSV ডাউনলোড হয়েছে (Excel/Sheets Ready)`);
+  };
+
+  const handleExportInventoryCsv = () => {
+    const csv = buildInventoryCsv(inventoryParts);
+    const filename = `mobile-doctor-inventory-${todayDateKey()}.csv`;
+    triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
+    showToast(`পার্টস স্টক CSV ডাউনলোড হয়েছে (Excel/Sheets Ready)`);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -183,6 +192,15 @@ export function SettingsBackupView() {
                 >
                   <Download className="w-3.5 h-3.5" />
                   ক্যাশবুক CSV (UTF-8)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportInventoryCsv}
+                  className="ledger-btn-secondary text-xs"
+                  id="export-inventory-csv-btn"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  পার্টস স্টক CSV (UTF-8)
                 </button>
               </div>
               <p className="text-[11px] text-[#4b5563]">
