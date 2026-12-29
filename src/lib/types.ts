@@ -112,6 +112,7 @@ export interface LedgerBackupPayload {
 export type ActiveTab =
   | "dashboard"
   | "jobs"
+  | "b2b"
   | "warranty"
   | "inventory"
   | "cashbook"
