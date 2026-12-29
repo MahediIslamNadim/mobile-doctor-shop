@@ -4,7 +4,9 @@ import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Download,
+  Coins,
   Edit3,
+  Layers,
   Minus,
   Package,
   Plus,
@@ -22,6 +24,7 @@ import {
   isLowStock,
   isOutOfStock,
 } from "@/lib/inventory";
+import { computeInventoryValuation } from "@/lib/inventoryValuation";
 import { RestockOrderModal } from "./RestockOrderModal";
 import {
   InventoryPart,
@@ -60,6 +63,10 @@ export function InventoryView() {
 
   const summary = useMemo(
     () => computeInventorySummary(inventoryParts),
+    [inventoryParts]
+  );
+  const valuation = useMemo(
+    () => computeInventoryValuation(inventoryParts, 6),
     [inventoryParts]
   );
 
@@ -434,6 +441,141 @@ export function InventoryView() {
           </table>
         </div>
       </section>
+
+      {/* Category Stock Valuation & Top Capital-Tied Parts */}
+      {inventoryParts.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+            <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-[#0f766e]" />
+                ক্যাটাগরি অনুযায়ী স্টক মূলধন (Category Capital)
+              </h3>
+              <span className="text-[11px] text-[#4b5563] num">
+                গড় ইউনিট মূল্য: {formatBDT(valuation.avgUnitCost)}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                    <th className="py-2 px-3">ক্যাটাগরি (ফিল্টার করতে ক্লিক)</th>
+                    <th className="py-2 px-2 text-right">SKU</th>
+                    <th className="py-2 px-2 text-right">ইউনিট</th>
+                    <th className="py-2 px-2 text-right">মোট মূল্য</th>
+                    <th className="py-2 px-3 text-right">অংশ %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e7eb]">
+                  {valuation.categories.map((row) => {
+                    const active = categoryFilter === row.category;
+                    return (
+                      <tr
+                        key={row.category}
+                        onClick={() =>
+                          setCategoryFilter(active ? "ALL" : row.category)
+                        }
+                        className={`cursor-pointer ${
+                          active ? "bg-[#f0fdfa]" : "hover:bg-[#f9fafb]"
+                        }`}
+                      >
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-[#111827] flex items-center gap-1.5">
+                            <span>{row.label}</span>
+                            {row.lowStockCount > 0 && (
+                              <span className="text-[10px] font-bold text-[#b45309] bg-[#fffbeb] border border-[#fde68a] px-1 rounded-[3px] num">
+                                লো {row.lowStockCount}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 h-1.5 w-full bg-[#e5e7eb] rounded-[2px] overflow-hidden">
+                            <div
+                              className="h-full bg-[#0f766e]"
+                              style={{
+                                width: `${Math.max(row.sharePct > 0 ? 3 : 0, Math.round(row.sharePct))}%`,
+                              }}
+                            />
+                          </div>
+                        </td>
+                        <td className="py-2 px-2 text-right num text-[#4b5563]">
+                          {row.skuCount}
+                        </td>
+                        <td className="py-2 px-2 text-right num text-[#374151]">
+                          {row.totalUnits}
+                        </td>
+                        <td className="py-2 px-2 text-right num font-semibold text-[#111827]">
+                          {formatBDT(row.totalValue)}
+                        </td>
+                        <td className="py-2 px-3 text-right num font-semibold text-[#0f766e]">
+                          {row.sharePct}%
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+            <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+                <Coins className="w-3.5 h-3.5 text-[#0f766e]" />
+                সর্বোচ্চ মূলধন আটকে থাকা পার্টস (Top Capital Parts)
+              </h3>
+              <span className="text-[11px] text-[#4b5563] num">
+                শীর্ষ {valuation.topCapitalParts.length}টি আইটেম
+              </span>
+            </div>
+            {valuation.topCapitalParts.length === 0 ? (
+              <div className="px-4 py-8 text-center text-xs text-[#6b7280]">
+                স্টকে কোনো মূলধনযুক্ত পার্টস নেই।
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                      <th className="py-2 px-3">পার্টস ও মডেল</th>
+                      <th className="py-2 px-2 text-right">স্টক × দর</th>
+                      <th className="py-2 px-2 text-right">মোট মূল্য</th>
+                      <th className="py-2 px-3 text-right">অংশ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e7eb]">
+                    {valuation.topCapitalParts.map((item) => (
+                      <tr key={item.part.id} className="hover:bg-[#f9fafb]">
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-[#111827] truncate max-w-[200px]">
+                            {item.part.part_name}
+                          </div>
+                          <div className="text-[10px] text-[#6b7280] truncate max-w-[200px]">
+                            {item.part.model_compatibility || PART_CATEGORY_LABELS[item.part.category]}
+                            {item.isLow && (
+                              <span className="ml-1.5 text-[#b45309] font-semibold">
+                                • লো স্টক
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2 px-2 text-right num text-[#4b5563] whitespace-nowrap">
+                          {item.part.qty_in_stock} × {formatBDT(item.part.unit_buy_price)}
+                        </td>
+                        <td className="py-2 px-2 text-right num font-bold text-[#15803d]">
+                          {formatBDT(item.stockValue)}
+                        </td>
+                        <td className="py-2 px-3 text-right num text-[#4b5563]">
+                          {item.sharePct}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {/* Add / Edit Part Modal */}
       {modalOpen && (
