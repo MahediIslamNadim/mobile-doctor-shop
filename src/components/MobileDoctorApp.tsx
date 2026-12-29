@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  BarChart3,
   BookOpenCheck,
   Database,
   LayoutDashboard,
@@ -15,12 +16,15 @@ import {
   X,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
+import { AnalyticsPeriodFilter } from "@/lib/analytics";
 import { B2BPartnerSummary, computeB2BLedger } from "@/lib/b2b";
 import { todayDateKey } from "@/lib/format";
 import { isLowStock } from "@/lib/inventory";
 import { ActiveTab, JobStatus, RepairJob } from "@/lib/types";
+import { AnalyticsView } from "./AnalyticsView";
 import { B2BLedgerView } from "./B2BLedgerView";
 import { B2BStatementModal } from "./B2BStatementModal";
+import { BalanceSheetModal } from "./BalanceSheetModal";
 import { BudgetFundView } from "./BudgetFundView";
 import { CashbookView } from "./CashbookView";
 import { DashboardView } from "./DashboardView";
@@ -61,6 +65,8 @@ export function MobileDoctorApp() {
     partner: B2BPartnerSummary;
     monthLabel: string;
   } | null>(null);
+  const [balanceSheetPeriod, setBalanceSheetPeriod] =
+    useState<AnalyticsPeriodFilter | null>(null);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -113,6 +119,7 @@ export function MobileDoctorApp() {
       badge: lowStockCount > 0 ? lowStockCount : undefined,
     },
     { id: "cashbook", label: "ক্যাশবুক", Icon: Wallet },
+    { id: "analytics", label: "লাভ-ক্ষতি ও রিপোর্ট", Icon: BarChart3 },
     { id: "budget", label: "খরচ লিমিট ও ফান্ড", Icon: PieChart },
     { id: "settings", label: "ব্যাকআপ ও সেটিংস", Icon: Database },
   ];
@@ -273,6 +280,10 @@ export function MobileDoctorApp() {
 
         {activeTab === "cashbook" && <CashbookView />}
 
+        {activeTab === "analytics" && (
+          <AnalyticsView onOpenBalanceSheet={setBalanceSheetPeriod} />
+        )}
+
         {activeTab === "budget" && <BudgetFundView />}
 
         {activeTab === "settings" && <SettingsBackupView />}
@@ -310,6 +321,11 @@ export function MobileDoctorApp() {
         partner={statementTarget?.partner || null}
         monthLabel={statementTarget?.monthLabel || "ALL"}
         onClose={() => setStatementTarget(null)}
+      />
+
+      <BalanceSheetModal
+        period={balanceSheetPeriod}
+        onClose={() => setBalanceSheetPeriod(null)}
       />
 
       {/* Crisp Flat Toast Notification */}

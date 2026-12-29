@@ -1,0 +1,531 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  Award,
+  BarChart3,
+  Calendar,
+  Printer,
+  TrendingUp,
+} from "lucide-react";
+import { useLedger } from "@/context/LedgerContext";
+import {
+  AnalyticsGranularity,
+  AnalyticsPeriodFilter,
+  computeBalanceSheet,
+  computePeriodTrends,
+  getAvailableAnalyticsMonths,
+} from "@/lib/analytics";
+import { formatBDT } from "@/lib/format";
+import {
+  CATEGORY_SHORT_LABELS,
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+} from "@/lib/types";
+
+interface AnalyticsViewProps {
+  onOpenBalanceSheet: (period: AnalyticsPeriodFilter) => void;
+}
+
+export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
+  const { jobs, transactions, inventoryParts } = useLedger();
+
+  const availableMonths = useMemo(
+    () => getAvailableAnalyticsMonths(jobs, transactions),
+    [jobs, transactions]
+  );
+
+  const [selectedPeriod, setSelectedPeriod] = useState<AnalyticsPeriodFilter>(
+    availableMonths[0] || "ALL"
+  );
+  const [trendGranularity, setTrendGranularity] =
+    useState<AnalyticsGranularity>("monthly");
+
+  const report = useMemo(
+    () =>
+      computeBalanceSheet(jobs, transactions, inventoryParts, selectedPeriod),
+    [jobs, transactions, inventoryParts, selectedPeriod]
+  );
+
+  const trends = useMemo(
+    () => computePeriodTrends(jobs, transactions, trendGranularity, 12),
+    [jobs, transactions, trendGranularity]
+  );
+
+  const maxServiceProfit = Math.max(
+    1,
+    ...report.serviceBreakdown.map((r) => Math.max(0, r.netProfit))
+  );
+  const maxTrendBar = Math.max(
+    1,
+    ...trends.map((t) => Math.max(t.cashIncome, t.cashExpense, t.jobNetProfit))
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Top Action & Filter Bar */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-[#111827] flex items-center gap-1.5">
+            <BarChart3 className="w-4 h-4 text-[#0f766e]" />
+            অ্যাডভান্সড লাভ-ক্ষতি ও রিপেয়ার অ্যানালিটিক্স
+          </h2>
+          <p className="text-[11px] text-[#4b5563] mt-0.5">
+            মাসিক/সাপ্তাহিক রিপোর্ট, কাজের ধরন অনুযায়ী নিট লাভ ও ১-ক্লিক ব্যালেন্স শিট
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Calendar className="w-3.5 h-3.5 text-[#4b5563]" />
+            <select
+              aria-label="সময়কাল নির্বাচন"
+              value={selectedPeriod}
+              onChange={(e) => setSelectedPeriod(e.target.value)}
+              className="ledger-input py-1.5 text-xs min-w-[165px]"
+              id="analytics-period-select"
+            >
+              <option value="ALL">সর্বমোট হিসাব (All Time)</option>
+              <option value="LAST_7_DAYS">গত ৭ দিন (সাপ্তাহিক)</option>
+              {availableMonths.map((month) => (
+                <option key={month} value={month}>
+                  মাস: {month}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenBalanceSheet(selectedPeriod)}
+            className="ledger-btn-primary py-1.5 px-3 text-xs"
+            id="open-balance-sheet-btn"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            ব্যালেন্স শিট প্রিন্ট
+          </button>
+        </div>
+      </section>
+
+      {/* Top Profitable Category Callout Strip */}
+      {report.topProfitService && (
+        <div className="border border-[#99f6e4] bg-[#f0fdfa] rounded-[4px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#0f766e]">
+          <div className="flex items-center gap-2 font-semibold">
+            <Award className="w-4 h-4 shrink-0" />
+            <span>
+              সর্বোচ্চ নিট লাভের খাত ({report.periodLabel}):{" "}
+              <strong className="text-[#111827]">
+                {report.topProfitService.label}
+              </strong>{" "}
+              — নিট লাভ{" "}
+              <span className="num font-bold">
+                {formatBDT(report.topProfitService.netProfit)}
+              </span>{" "}
+              ({report.topProfitService.count}টি কাজ, মার্জিন{" "}
+              <span className="num">
+                {report.topProfitService.marginPct.toFixed(1)}%
+              </span>
+              )
+            </span>
+          </div>
+          <span className="num text-[11px] font-bold">
+            মোট লাভের {report.topProfitService.shareOfProfitPct.toFixed(1)}%
+          </span>
+        </div>
+      )}
+
+      {/* Flat 4-Column Period KPI Strip */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4">
+          <div className="p-3.5 border-b border-r lg:border-b-0 border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              নগদ আয় ({report.periodKey === "ALL" ? "সর্বমোট" : report.periodKey})
+            </div>
+            <div className="num text-xl font-bold text-[#15803d] mt-1">
+              {formatBDT(report.totalIncome)}
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1 num">
+              রিপেয়ার {formatBDT(report.incomeByCategory.repair)} · এক্সেসরিজ{" "}
+              {formatBDT(report.incomeByCategory.accessories)}
+            </div>
+          </div>
+
+          <div className="p-3.5 border-b lg:border-b-0 lg:border-r border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              মোট নগদ খরচ
+            </div>
+            <div className="num text-xl font-bold text-[#b91c1c] mt-1">
+              {formatBDT(report.totalExpense)}
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1 num">
+              পার্টস {formatBDT(report.expenseByCategory.parts)} · ভাড়া{" "}
+              {formatBDT(report.expenseByCategory.rent)}
+            </div>
+          </div>
+
+          <div className="p-3.5 border-r border-[#d1d5db]">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              নিট ক্যাশ উদ্বৃত্ত (Net Cashflow)
+            </div>
+            <div
+              className={`num text-xl font-bold mt-1 ${
+                report.netCashflow >= 0 ? "text-[#111827]" : "text-[#b91c1c]"
+              }`}
+            >
+              {formatBDT(report.netCashflow)}
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1 num">
+              আয় − ব্যয় ({report.jobCount}টি জব)
+            </div>
+          </div>
+
+          <div className="p-3.5">
+            <div className="text-[11px] font-medium text-[#4b5563]">
+              রিপেয়ার নিট লাভ (Service − Parts)
+            </div>
+            <div className="num text-xl font-bold text-[#0f766e] mt-1">
+              {formatBDT(report.grossRepairProfit)}
+            </div>
+            <div className="text-[11px] text-[#4b5563] mt-1 num">
+              গড় মার্জিন {report.avgRepairMarginPct.toFixed(1)}% · বাকি{" "}
+              {formatBDT(report.uncollectedPeriodDue)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Service-Type Net Profit Breakdown Table */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold text-[#111827]">
+            কাজের ধরন অনুযায়ী নিট লাভ ব্রেকডাউন (Display, IC Repair, FRP, Accessories)
+          </h3>
+          <span className="text-[11px] text-[#4b5563]">
+            সর্বোচ্চ লাভ অনুযায়ী সাজানো (রিটার্নড জব বাদে)
+          </span>
+        </div>
+
+        <div className="overflow-x-auto ledger-scroll">
+          <table className="w-full text-xs text-left border-collapse min-w-[740px]">
+            <thead>
+              <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
+                <th className="px-3 py-2 font-semibold">কাজের ধরন</th>
+                <th className="px-3 py-2 font-semibold text-right">কাজের সংখ্যা</th>
+                <th className="px-3 py-2 font-semibold text-right">মোট বিল / বিক্রি</th>
+                <th className="px-3 py-2 font-semibold text-right">পার্টস খরচ</th>
+                <th className="px-3 py-2 font-semibold text-right">নিট লাভ</th>
+                <th className="px-3 py-2 font-semibold text-right">গড় লাভ</th>
+                <th className="px-3 py-2 font-semibold text-right">মার্জিন %</th>
+                <th className="px-3 py-2 font-semibold w-40">লাভের অনুপাত</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e5e7eb]">
+              {report.serviceBreakdown.map((row, idx) => {
+                const barWidth =
+                  row.netProfit > 0
+                    ? Math.max(3, Math.round((row.netProfit / maxServiceProfit) * 100))
+                    : 0;
+                const isTop = idx === 0 && row.netProfit > 0;
+                return (
+                  <tr
+                    key={row.category}
+                    className={isTop ? "bg-[#f0fdfa]" : "hover:bg-[#f9fafb]"}
+                  >
+                    <td className="px-3 py-2 font-semibold text-[#111827]">
+                      {row.label}
+                      {isTop && (
+                        <span className="ml-1.5 inline-block rounded-[4px] border border-[#99f6e4] bg-white px-1.5 py-0.2 text-[10px] font-bold text-[#0f766e]">
+                          Top Profit
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right num text-[#4b5563]">
+                      {row.count}
+                    </td>
+                    <td className="px-3 py-2 text-right num font-medium text-[#111827]">
+                      {formatBDT(row.revenue)}
+                    </td>
+                    <td className="px-3 py-2 text-right num text-[#b91c1c]">
+                      {formatBDT(row.partsCost)}
+                    </td>
+                    <td
+                      className={`px-3 py-2 text-right num font-bold ${
+                        row.netProfit >= 0 ? "text-[#15803d]" : "text-[#b91c1c]"
+                      }`}
+                    >
+                      {formatBDT(row.netProfit)}
+                    </td>
+                    <td className="px-3 py-2 text-right num text-[#4b5563]">
+                      {formatBDT(row.avgProfit)}
+                    </td>
+                    <td className="px-3 py-2 text-right num font-semibold text-[#111827]">
+                      {row.marginPct.toFixed(1)}%
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-3 bg-[#f3f4f6] border border-[#e5e7eb] rounded-[2px] overflow-hidden">
+                          <div
+                            className={`h-full ${
+                              isTop ? "bg-[#0f766e]" : "bg-[#15803d]"
+                            }`}
+                            style={{ width: `${barWidth}%` }}
+                          />
+                        </div>
+                        <span className="num text-[10px] text-[#4b5563] w-9 text-right">
+                          {row.shareOfProfitPct.toFixed(0)}%
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Monthly / Weekly Trend Report */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+            <TrendingUp className="w-3.5 h-3.5 text-[#0f766e]" />
+            {trendGranularity === "monthly"
+              ? "মাসিক লাভ-ক্ষতি ও ক্যাশফ্লো ট্রেন্ড (Monthly Report)"
+              : "সাপ্তাহিক লাভ-ক্ষতি ও ক্যাশফ্লো ট্রেন্ড (Weekly Report)"}
+          </h3>
+          <div className="inline-flex border border-[#d1d5db] rounded-[4px] overflow-hidden bg-white">
+            <button
+              type="button"
+              onClick={() => setTrendGranularity("monthly")}
+              className={`px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                trendGranularity === "monthly"
+                  ? "bg-[#0f766e] text-white"
+                  : "text-[#4b5563] hover:bg-[#f9fafb]"
+              }`}
+            >
+              মাসিক (Monthly)
+            </button>
+            <button
+              type="button"
+              onClick={() => setTrendGranularity("weekly")}
+              className={`px-2.5 py-1 text-[11px] font-semibold border-l border-[#d1d5db] cursor-pointer ${
+                trendGranularity === "weekly"
+                  ? "bg-[#0f766e] text-white"
+                  : "text-[#4b5563] hover:bg-[#f9fafb]"
+              }`}
+            >
+              সাপ্তাহিক (Weekly)
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto ledger-scroll">
+          <table className="w-full text-xs text-left border-collapse min-w-[760px]">
+            <thead>
+              <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
+                <th className="px-3 py-2 font-semibold">সময়কাল</th>
+                <th className="px-3 py-2 font-semibold text-right">মোট জব</th>
+                <th className="px-3 py-2 font-semibold text-right">নগদ আয়</th>
+                <th className="px-3 py-2 font-semibold text-right">নগদ খরচ</th>
+                <th className="px-3 py-2 font-semibold text-right">নিট ক্যাশফ্লো</th>
+                <th className="px-3 py-2 font-semibold text-right">রিপেয়ার নিট লাভ</th>
+                <th className="px-3 py-2 font-semibold w-44">আয় বনাম ব্যয়</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e5e7eb]">
+              {trends.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-4 py-6 text-center text-[#4b5563]"
+                  >
+                    এখনো কোনো ট্রেন্ড ডেটা পাওয়া যায়নি।
+                  </td>
+                </tr>
+              ) : (
+                trends.map((row) => {
+                  const incW =
+                    row.cashIncome > 0
+                      ? Math.max(2, Math.round((row.cashIncome / maxTrendBar) * 100))
+                      : 0;
+                  const expW =
+                    row.cashExpense > 0
+                      ? Math.max(2, Math.round((row.cashExpense / maxTrendBar) * 100))
+                      : 0;
+                  return (
+                    <tr key={row.periodKey} className="hover:bg-[#f9fafb]">
+                      <td className="px-3 py-2 font-mono font-semibold text-[#111827] whitespace-nowrap">
+                        {row.label}
+                      </td>
+                      <td className="px-3 py-2 text-right num text-[#4b5563]">
+                        {row.jobCount}{" "}
+                        <span className="text-[10px]">
+                          ({row.deliveredCount} ডেলিভার্ড)
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-right num font-semibold text-[#15803d]">
+                        {formatBDT(row.cashIncome)}
+                      </td>
+                      <td className="px-3 py-2 text-right num text-[#b91c1c]">
+                        {formatBDT(row.cashExpense)}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right num font-bold ${
+                          row.netCashflow >= 0
+                            ? "text-[#111827]"
+                            : "text-[#b91c1c]"
+                        }`}
+                      >
+                        {formatBDT(row.netCashflow)}
+                      </td>
+                      <td className="px-3 py-2 text-right num font-bold text-[#0f766e]">
+                        {formatBDT(row.jobNetProfit)}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="space-y-1">
+                          <div className="h-2 bg-[#f3f4f6] border border-[#e5e7eb] rounded-[2px] overflow-hidden">
+                            <div
+                              className="h-full bg-[#15803d]"
+                              style={{ width: `${incW}%` }}
+                              title={`আয়: ${formatBDT(row.cashIncome)}`}
+                            />
+                          </div>
+                          <div className="h-2 bg-[#f3f4f6] border border-[#e5e7eb] rounded-[2px] overflow-hidden">
+                            <div
+                              className="h-full bg-[#b91c1c]"
+                              style={{ width: `${expW}%` }}
+                              title={`ব্যয়: ${formatBDT(row.cashExpense)}`}
+                            />
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Bottom 2-Column Grid: Retail vs B2B + Balance Snapshot */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Retail vs B2B Profitability */}
+        <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5">
+            <h3 className="text-xs font-bold text-[#111827]">
+              রিটেইল বনাম B2B পার্টনার লাভ তুলনা
+            </h3>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
+                  <th className="px-3 py-2 font-semibold">কাস্টমার ধরন</th>
+                  <th className="px-3 py-2 font-semibold text-right">জব</th>
+                  <th className="px-3 py-2 font-semibold text-right">মোট বিল</th>
+                  <th className="px-3 py-2 font-semibold text-right">নিট লাভ</th>
+                  <th className="px-3 py-2 font-semibold text-right">বাকি</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e7eb]">
+                {report.customerSegments.map((seg) => (
+                  <tr key={seg.type}>
+                    <td className="px-3 py-2 font-semibold text-[#111827]">
+                      {seg.label}
+                    </td>
+                    <td className="px-3 py-2 text-right num text-[#4b5563]">
+                      {seg.jobCount}
+                    </td>
+                    <td className="px-3 py-2 text-right num">
+                      {formatBDT(seg.billed)}
+                    </td>
+                    <td className="px-3 py-2 text-right num font-bold text-[#15803d]">
+                      {formatBDT(seg.netProfit)}
+                    </td>
+                    <td className="px-3 py-2 text-right num font-semibold text-[#b45309]">
+                      {formatBDT(seg.due)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Assets & Category Quick Summary */}
+        <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between">
+            <h3 className="text-xs font-bold text-[#111827]">
+              দোকানের বর্তমান সম্পদ ও খাতভিত্তিক সারাংশ
+            </h3>
+            <button
+              type="button"
+              onClick={() => onOpenBalanceSheet(selectedPeriod)}
+              className="text-[11px] font-semibold text-[#0f766e] hover:underline cursor-pointer"
+            >
+              পূর্ণ ব্যালেন্স শিট
+            </button>
+          </div>
+          <div className="p-4 space-y-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 num">
+              <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-2">
+                <div className="text-[10px] text-[#4b5563]">হাতে নগদ</div>
+                <div className="font-bold text-[#111827]">
+                  {formatBDT(report.allTimeCashInHand)}
+                </div>
+              </div>
+              <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-2">
+                <div className="text-[10px] text-[#4b5563]">মোট পাওনা (Due)</div>
+                <div className="font-bold text-[#b45309]">
+                  {formatBDT(report.totalReceivables)}
+                </div>
+              </div>
+              <div className="border border-[#99f6e4] bg-[#f0fdfa] rounded-[4px] p-2 col-span-2 sm:col-span-1">
+                <div className="text-[10px] text-[#0f766e]">মোট দোকান সম্পদ</div>
+                <div className="font-bold text-[#0f766e]">
+                  {formatBDT(report.totalEstimatedEquity)}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1 border-t border-[#e5e7eb]">
+              <div>
+                <div className="text-[11px] font-semibold text-[#4b5563] mb-1">
+                  আয়ের খাত
+                </div>
+                {INCOME_CATEGORIES.map((cat) => (
+                  <div
+                    key={cat}
+                    className="flex justify-between py-0.5 text-[11px]"
+                  >
+                    <span>{CATEGORY_SHORT_LABELS[cat]}</span>
+                    <span className="num font-semibold text-[#15803d]">
+                      {formatBDT(report.incomeByCategory[cat])}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold text-[#4b5563] mb-1">
+                  ব্যয়ের খাত
+                </div>
+                {EXPENSE_CATEGORIES.map((cat) => (
+                  <div
+                    key={cat}
+                    className="flex justify-between py-0.5 text-[11px]"
+                  >
+                    <span>{CATEGORY_SHORT_LABELS[cat]}</span>
+                    <span className="num font-semibold text-[#b91c1c]">
+                      {formatBDT(report.expenseByCategory[cat])}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
