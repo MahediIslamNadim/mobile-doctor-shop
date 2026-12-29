@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   BarChart3,
   BookOpenCheck,
+  Calculator,
   Database,
   Download,
   Keyboard,
@@ -40,6 +41,7 @@ import { InventoryView } from "./InventoryView";
 import { JobFormModal } from "./JobFormModal";
 import { OwnerGate } from "./OwnerGate";
 import { QuickSearchModal, ShortcutHelpModal } from "./QuickSearchModal";
+import { QuoteEstimatorModal } from "./QuoteEstimatorModal";
 import { ReceiptModal } from "./ReceiptModal";
 import { RepairRegisterView } from "./RepairRegisterView";
 import { SettingsBackupView } from "./SettingsBackupView";
@@ -86,6 +88,7 @@ export function MobileDoctorApp() {
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [dailyClosingOpen, setDailyClosingOpen] = useState(false);
+  const [quoteOpen, setQuoteOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   // Register PWA manifest link, offline Service Worker, and install prompt
@@ -170,6 +173,7 @@ export function MobileDoctorApp() {
         if (quickSearchOpen) setQuickSearchOpen(false);
         if (shortcutHelpOpen) setShortcutHelpOpen(false);
         if (dailyClosingOpen) setDailyClosingOpen(false);
+        if (quoteOpen) setQuoteOpen(false);
       } else if (action.type === "switch_tab") {
         e.preventDefault();
         if (action.tab === "jobs") setRegisterStatusFilter("ALL");
@@ -179,7 +183,7 @@ export function MobileDoctorApp() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen]);
+  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen]);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -291,6 +295,16 @@ export function MobileDoctorApp() {
                 <span>অ্যাপ ইনস্টল</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setQuoteOpen(true)}
+              className="hidden sm:inline-flex ledger-btn-secondary py-1.5 px-2 text-xs"
+              title="কাস্টমার প্রাইস কোটেশন ও লাভ ক্যালকুলেটর"
+              id="header-quote-btn"
+            >
+              <Calculator className="w-3.5 h-3.5 text-[#0f766e]" />
+              <span className="hidden lg:inline">কোটেশন</span>
+            </button>
             <button
               type="button"
               onClick={() => setQuickSearchOpen(true)}
@@ -527,6 +541,11 @@ export function MobileDoctorApp() {
       <DailyClosingModal
         open={dailyClosingOpen}
         onClose={() => setDailyClosingOpen(false)}
+      />
+
+      <QuoteEstimatorModal
+        open={quoteOpen}
+        onClose={() => setQuoteOpen(false)}
       />
 
       {/* Crisp Flat Toast Notification */}
