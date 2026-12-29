@@ -4,6 +4,7 @@ import {
   CashTransaction,
   DEFAULT_BUDGET_RULES,
   DEFAULT_WARRANTY_CONDITION,
+  InventoryPart,
   JobEvent,
   RepairJob,
   ShopSettings,
@@ -25,6 +26,7 @@ export function createDefaultSettings(): ShopSettings {
     microscope_starting_fund: 0,
     next_job_number: 1011,
     next_tx_number: 2024,
+    next_part_number: 107,
     shop_name: "Mobile Doctor",
     shop_location: "কদমচাল বাজার, সিলেট (Kadamchal Bazar, Sylhet)",
     shop_phone: "01700-000000",
@@ -36,7 +38,80 @@ export interface SeedDataset {
   jobs: RepairJob[];
   job_events: Record<string, JobEvent[]>;
   transactions: CashTransaction[];
+  inventory_parts: InventoryPart[];
   settings: ShopSettings;
+}
+
+export function createSeedInventoryParts(): InventoryPart[] {
+  const now = daysAgoIso(1, 10, 0);
+  return [
+    {
+      id: "PT-101",
+      part_name: "Display Combo (OG Quality)",
+      category: "display",
+      model_compatibility: "Redmi Note 11 / Note 11S",
+      qty_in_stock: 2,
+      unit_buy_price: 1650,
+      low_stock_threshold: 2,
+      updated_at: now,
+      notes: "ফ্রেম ছাড়া",
+    },
+    {
+      id: "PT-102",
+      part_name: "Charging IC (PMI632 902-00)",
+      category: "ic",
+      model_compatibility: "Redmi / Realme / Poco Qualcomm",
+      qty_in_stock: 1,
+      unit_buy_price: 220,
+      low_stock_threshold: 3,
+      updated_at: now,
+      notes: "রিবল করা নতুন আইসি",
+    },
+    {
+      id: "PT-103",
+      part_name: "Original Battery (5000mAh)",
+      category: "battery",
+      model_compatibility: "Samsung A12 / A13 / A14",
+      qty_in_stock: 4,
+      unit_buy_price: 620,
+      low_stock_threshold: 2,
+      updated_at: now,
+      notes: "৬ মাসের সাপ্লায়ার রিপ্লেস",
+    },
+    {
+      id: "PT-104",
+      part_name: "Type-C Charging Sub-Board",
+      category: "charging",
+      model_compatibility: "Tecno Spark 10 / Infinix Hot 30",
+      qty_in_stock: 6,
+      unit_buy_price: 170,
+      low_stock_threshold: 2,
+      updated_at: now,
+      notes: "অরিজিনাল আইসি যুক্ত বোর্ড",
+    },
+    {
+      id: "PT-105",
+      part_name: "Light IC (6-Pin Universal)",
+      category: "ic",
+      model_compatibility: "Samsung M31 / Redmi / Vivo",
+      qty_in_stock: 0,
+      unit_buy_price: 140,
+      low_stock_threshold: 3,
+      updated_at: now,
+      notes: "নতুন অর্ডার করতে হবে",
+    },
+    {
+      id: "PT-106",
+      part_name: "Super D Tempered Glass",
+      category: "accessories",
+      model_compatibility: "Universal 6.5–6.7 inch",
+      qty_in_stock: 18,
+      unit_buy_price: 35,
+      low_stock_threshold: 5,
+      updated_at: now,
+      notes: "খুচরা বিক্রি ও রিপেয়ারের সাথে",
+    },
+  ];
 }
 
 export function createSeedDataset(): SeedDataset {
@@ -549,6 +624,7 @@ export function createSeedDataset(): SeedDataset {
     jobs,
     job_events,
     transactions,
+    inventory_parts: createSeedInventoryParts(),
     settings: createDefaultSettings(),
   };
 }

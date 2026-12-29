@@ -11,12 +11,15 @@ import React, {
 } from "react";
 
 import { computeJobFinancials, isBudgetRulesValid } from "@/lib/calculations";
+import { adjustPartStock, deductPartStock } from "@/lib/inventory";
 import { todayDateKey } from "@/lib/format";
 import { createDefaultSettings, createSeedDataset } from "@/lib/seed";
 import {
   CashTransaction,
   DEFAULT_WARRANTY_CONDITION,
+  InventoryPart,
   JobEvent,
+  PartCategory,
   JobStatus,
   LedgerBackupPayload,
   RepairJob,
@@ -55,6 +58,19 @@ export interface JobInput {
   notes?: string;
   delivered_at?: string | null;
   recordPartsExpense?: boolean;
+  used_part_id?: string | null;
+  used_part_qty?: number;
+}
+
+export interface InventoryPartInput {
+  part_name: string;
+  category: PartCategory;
+  model_compatibility: string;
+  qty_in_stock: number;
+  unit_buy_price: number;
+  low_stock_threshold: number;
+  notes?: string;
+  recordPurchaseExpense?: boolean;
 }
 
 export interface TransactionInput {
@@ -70,6 +86,7 @@ interface StoredState {
   jobs: RepairJob[];
   job_events: Record<string, JobEvent[]>;
   transactions: CashTransaction[];
+  inventory_parts: InventoryPart[];
   settings: ShopSettings;
 }
 
@@ -95,6 +112,7 @@ interface LedgerContextValue {
   jobs: RepairJob[];
   jobEvents: Record<string, JobEvent[]>;
   transactions: CashTransaction[];
+  inventoryParts: InventoryPart[];
   settings: ShopSettings;
 
   createJob: (input: JobInput) => Promise<RepairJob>;
@@ -106,6 +124,11 @@ interface LedgerContextValue {
 
   createTransaction: (input: TransactionInput) => Promise<CashTransaction>;
   deleteTransaction: (id: string) => Promise<void>;
+
+  createInventoryPart: (input: InventoryPartInput) => Promise<InventoryPart>;
+  updateInventoryPart: (id: string, input: InventoryPartInput) => Promise<InventoryPart | null>;
+  adjustInventoryStock: (id: string, delta: number, recordPurchaseExpense?: boolean) => Promise<void>;
+  deleteInventoryPart: (id: string) => Promise<void>;
 
   updateSettings: (next: Partial<ShopSettings>) => Promise<{ ok: boolean; error?: string }>;
   restoreBackup: (payload: LedgerBackupPayload) => Promise<void>;
@@ -139,6 +162,7 @@ function loadLocalState(): StoredState {
       jobs: parsed.jobs,
       job_events: parsed.job_events && typeof parsed.job_events === "object" ? parsed.job_events : {},
       transactions: parsed.transactions,
+      inventory_parts: Array.isArray(parsed.inventory_parts) ? parsed.inventory_parts : [],
       settings: {
         ...createDefaultSettings(),
         ...(parsed.settings || {}),
@@ -172,6 +196,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     jobs: [],
     job_events: {},
     transactions: [],
+    inventory_parts: [],
     settings: createDefaultSettings(),
   }));
 
@@ -209,6 +234,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
             ? data.job_events
             : {},
         transactions: Array.isArray(data.transactions) ? data.transactions : [],
+        inventory_parts: Array.isArray(data.inventory_parts) ? data.inventory_parts : [],
         settings: {
           ...defaults,
           ...(data.settings || {}),
@@ -405,6 +431,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           cur.settings.default_warranty_condition ||
           DEFAULT_WARRANTY_CONDITION,
         notes: (input.notes || "").trim(),
+        used_part_id: input.used_part_id || null,
+        used_part_qty: input.used_part_id ? Math.max(1, Math.round(input.used_part_qty || 1)) : 0,
       };
 
       let nextTxNum = cur.settings.next_tx_number || 2001;
@@ -440,19 +468,35 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         next_tx_number: nextTxNum,
       };
 
+      let nextInventory = cur.inventory_parts;
+      let usedPartLabel = "";
+      if (job.used_part_id && (job.used_part_qty || 0) > 0) {
+        const matched = cur.inventory_parts.find((p) => p.id === job.used_part_id);
+        if (matched) {
+          nextInventory = deductPartStock(
+            cur.inventory_parts,
+            job.used_part_id,
+            job.used_part_qty || 1,
+            nowIso
+          );
+          usedPartLabel = `, স্টক পার্টস: ${matched.part_name} ×${job.used_part_qty || 1}`;
+        }
+      }
+
       const nextEvents = await appendJobEvent(cur.job_events, job.id, {
         type: "created",
         to_status: job.status,
         amount: job.paid_amount > 0 ? job.paid_amount : undefined,
         note: `জব গ্রহণ (Seal Code: ${job.seal_code}${
           job.imei ? "" : ", IMEI অনুপস্থিত"
-        })`,
+        }${usedPartLabel})`,
       });
 
       const nextState: StoredState = {
         jobs: [job, ...cur.jobs],
         job_events: nextEvents,
         transactions: [...newTxs, ...cur.transactions],
+        inventory_parts: nextInventory,
         settings: nextSettings,
       };
       applyState(nextState);
@@ -557,6 +601,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         jobs: cur.jobs.map((j) => (j.id === id ? updated : j)),
         job_events: nextEvents,
         transactions: [...newTxs, ...cur.transactions],
+        inventory_parts: cur.inventory_parts,
         settings: nextSettings,
       };
       applyState(nextState);
@@ -670,6 +715,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         jobs: cur.jobs.map((j) => (j.id === id ? updated : j)),
         job_events: nextEvents,
         transactions: [...newTxs, ...cur.transactions],
+        inventory_parts: cur.inventory_parts,
         settings: nextSettings,
       });
 
@@ -724,6 +770,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         jobs: cur.jobs.map((j) => (j.id === id ? updated : j)),
         job_events: nextEvents,
         transactions: [tx, ...cur.transactions],
+        inventory_parts: cur.inventory_parts,
         settings: nextSettings,
       });
 
@@ -793,6 +840,143 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     [applyState, showToast]
   );
 
+  const createInventoryPart = useCallback(
+    async (input: InventoryPartInput): Promise<InventoryPart> => {
+      const cur = stateRef.current;
+      const partNum = cur.settings.next_part_number || 101;
+      const id = `PT-${partNum}`;
+      const qty = Math.max(0, Math.round(Number(input.qty_in_stock) || 0));
+      const price = Math.max(0, Number(input.unit_buy_price) || 0);
+      const threshold = Math.max(
+        0,
+        Math.round(Number(input.low_stock_threshold) || 0)
+      );
+      const part: InventoryPart = {
+        id,
+        part_name: input.part_name.trim(),
+        category: input.category,
+        model_compatibility: input.model_compatibility.trim(),
+        qty_in_stock: qty,
+        unit_buy_price: price,
+        low_stock_threshold: threshold,
+        updated_at: new Date().toISOString(),
+        notes: (input.notes || "").trim(),
+      };
+
+      let nextTxNum = cur.settings.next_tx_number || 2001;
+      const newTxs: CashTransaction[] = [];
+      if (input.recordPurchaseExpense && qty > 0 && price > 0) {
+        newTxs.push({
+          id: `TX-${nextTxNum++}`,
+          date: todayDateKey(),
+          type: "expense",
+          category: "parts",
+          amount: qty * price,
+          linked_job_id: null,
+          description: `স্টক ক্রয় ${part.id} — ${part.part_name} (${qty}টি × ৳${price})`,
+        });
+      }
+
+      applyState({
+        ...cur,
+        inventory_parts: [part, ...cur.inventory_parts],
+        transactions: [...newTxs, ...cur.transactions],
+        settings: {
+          ...cur.settings,
+          next_part_number: partNum + 1,
+          next_tx_number: nextTxNum,
+        },
+      });
+      showToast(`নতুন পার্টস ${part.id} স্টকে যোগ হয়েছে`);
+      return part;
+    },
+    [applyState, showToast]
+  );
+
+  const updateInventoryPart = useCallback(
+    async (
+      id: string,
+      input: InventoryPartInput
+    ): Promise<InventoryPart | null> => {
+      const cur = stateRef.current;
+      const existing = cur.inventory_parts.find((p) => p.id === id);
+      if (!existing) return null;
+      const updated: InventoryPart = {
+        ...existing,
+        part_name: input.part_name.trim(),
+        category: input.category,
+        model_compatibility: input.model_compatibility.trim(),
+        qty_in_stock: Math.max(0, Math.round(Number(input.qty_in_stock) || 0)),
+        unit_buy_price: Math.max(0, Number(input.unit_buy_price) || 0),
+        low_stock_threshold: Math.max(
+          0,
+          Math.round(Number(input.low_stock_threshold) || 0)
+        ),
+        updated_at: new Date().toISOString(),
+        notes: (input.notes || "").trim(),
+      };
+      applyState({
+        ...cur,
+        inventory_parts: cur.inventory_parts.map((p) =>
+          p.id === id ? updated : p
+        ),
+      });
+      showToast(`পার্টস ${updated.id} আপডেট হয়েছে`);
+      return updated;
+    },
+    [applyState, showToast]
+  );
+
+  const adjustInventoryStock = useCallback(
+    async (id: string, delta: number, recordPurchaseExpense = false) => {
+      const cur = stateRef.current;
+      const existing = cur.inventory_parts.find((p) => p.id === id);
+      if (!existing || !Number.isFinite(delta) || delta === 0) return;
+      const nextParts = adjustPartStock(cur.inventory_parts, id, delta);
+
+      let nextTxNum = cur.settings.next_tx_number || 2001;
+      const newTxs: CashTransaction[] = [];
+      if (recordPurchaseExpense && delta > 0 && existing.unit_buy_price > 0) {
+        newTxs.push({
+          id: `TX-${nextTxNum++}`,
+          date: todayDateKey(),
+          type: "expense",
+          category: "parts",
+          amount: Math.round(delta) * existing.unit_buy_price,
+          linked_job_id: null,
+          description: `স্টক রিস্টক ${existing.id} — ${existing.part_name} (+${Math.round(delta)}টি)`,
+        });
+      }
+
+      applyState({
+        ...cur,
+        inventory_parts: nextParts,
+        transactions: [...newTxs, ...cur.transactions],
+        settings: {
+          ...cur.settings,
+          next_tx_number: nextTxNum,
+        },
+      });
+      showToast(
+        `${existing.part_name}: স্টক ${delta > 0 ? `+${delta}` : delta} আপডেট হয়েছে`,
+        "info"
+      );
+    },
+    [applyState, showToast]
+  );
+
+  const deleteInventoryPart = useCallback(
+    async (id: string) => {
+      const cur = stateRef.current;
+      applyState({
+        ...cur,
+        inventory_parts: cur.inventory_parts.filter((p) => p.id !== id),
+      });
+      showToast(`পার্টস ${id} স্টক থেকে মুছে ফেলা হয়েছে`, "info");
+    },
+    [applyState, showToast]
+  );
+
   const updateSettings = useCallback(
     async (
       next: Partial<ShopSettings>
@@ -833,6 +1017,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         jobs: sortedJobs,
         job_events: payload.job_events || {},
         transactions: sortedTx,
+        inventory_parts: Array.isArray(payload.inventory_parts)
+          ? payload.inventory_parts
+          : [],
         settings: payload.settings,
       });
 
@@ -871,6 +1058,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       jobs: state.jobs,
       jobEvents: state.job_events,
       transactions: state.transactions,
+      inventoryParts: state.inventory_parts,
       settings: state.settings,
       createJob,
       updateJob,
@@ -880,6 +1068,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       deleteJob,
       createTransaction,
       deleteTransaction,
+      createInventoryPart,
+      updateInventoryPart,
+      adjustInventoryStock,
+      deleteInventoryPart,
       updateSettings,
       restoreBackup,
       resetDemoData,
@@ -906,6 +1098,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       deleteJob,
       createTransaction,
       deleteTransaction,
+      createInventoryPart,
+      updateInventoryPart,
+      adjustInventoryStock,
+      deleteInventoryPart,
       updateSettings,
       restoreBackup,
       resetDemoData,
