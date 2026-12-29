@@ -6,6 +6,8 @@ import {
   BarChart3,
   Calendar,
   Printer,
+  ShieldAlert,
+  Smartphone,
   TrendingUp,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
@@ -16,6 +18,7 @@ import {
   computePeriodTrends,
   getAvailableAnalyticsMonths,
 } from "@/lib/analytics";
+import { computeDeviceProfitability } from "@/lib/deviceAnalytics";
 import { formatBDT } from "@/lib/format";
 import {
   CATEGORY_SHORT_LABELS,
@@ -28,7 +31,7 @@ interface AnalyticsViewProps {
 }
 
 export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
-  const { jobs, transactions, inventoryParts } = useLedger();
+  const { jobs, jobEvents, transactions, inventoryParts } = useLedger();
 
   const availableMonths = useMemo(
     () => getAvailableAnalyticsMonths(jobs, transactions),
@@ -50,6 +53,16 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
   const trends = useMemo(
     () => computePeriodTrends(jobs, transactions, trendGranularity, 12),
     [jobs, transactions, trendGranularity]
+  );
+
+  const deviceReport = useMemo(
+    () => computeDeviceProfitability(jobs, jobEvents, selectedPeriod),
+    [jobs, jobEvents, selectedPeriod]
+  );
+
+  const maxBrandProfit = Math.max(
+    1,
+    ...deviceReport.brands.map((b) => Math.max(0, b.netProfit))
   );
 
   const maxServiceProfit = Math.max(
@@ -524,6 +537,201 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
               </div>
             </div>
           </div>
+        </section>
+      </div>
+
+      {/* Device Brand/Model Profitability & Repair Quality Insights */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[4px] overflow-hidden">
+          <div className="px-4 py-2.5 bg-[#f9fafb] border-b border-[#d1d5db] flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-bold text-[#111827] flex items-center gap-1.5">
+              <Smartphone className="w-4 h-4 text-[#0f766e]" />
+              ব্র্যান্ড অনুযায়ী লাভ ও ভলিউম (Brand Profitability)
+            </h3>
+            <span className="text-[11px] text-[#4b5563] num">
+              {deviceReport.brands.length}টি ব্র্যান্ড
+            </span>
+          </div>
+
+          {deviceReport.brands.length === 0 ? (
+            <div className="px-4 py-8 text-center text-[12px] text-[#6b7280]">
+              এই সময়ে কোনো ডিভাইস রিপেয়ার ডেটা নেই।
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[12px]">
+                <thead>
+                  <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                    <th className="py-2 px-3">ব্র্যান্ড</th>
+                    <th className="py-2 px-2 text-right">জব</th>
+                    <th className="py-2 px-2 text-right">আয়</th>
+                    <th className="py-2 px-2 text-right">নিট লাভ</th>
+                    <th className="py-2 px-3 text-right">রিটার্ন %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e7eb]">
+                  {deviceReport.brands.map((row) => {
+                    const barWidth = Math.max(
+                      row.netProfit > 0 ? 4 : 0,
+                      Math.round((Math.max(0, row.netProfit) / maxBrandProfit) * 100)
+                    );
+                    return (
+                      <tr key={row.brand} className="hover:bg-[#f9fafb]">
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-[#111827]">
+                            {row.brand}
+                          </div>
+                          <div className="mt-1 h-1.5 w-full bg-[#e5e7eb] rounded-[2px] overflow-hidden">
+                            <div
+                              className="h-full bg-[#0f766e]"
+                              style={{ width: `${barWidth}%` }}
+                            />
+                          </div>
+                        </td>
+                        <td className="py-2 px-2 text-right num text-[#374151]">
+                          {row.totalJobs}
+                        </td>
+                        <td className="py-2 px-2 text-right num text-[#111827]">
+                          {formatBDT(row.revenue)}
+                        </td>
+                        <td
+                          className={`py-2 px-2 text-right num font-semibold ${
+                            row.netProfit >= 0 ? "text-[#15803d]" : "text-[#b91c1c]"
+                          }`}
+                        >
+                          {formatBDT(row.netProfit)}
+                        </td>
+                        <td
+                          className={`py-2 px-3 text-right num font-semibold ${
+                            row.returnRatePct >= 15
+                              ? "text-[#b91c1c]"
+                              : row.returnRatePct > 0
+                                ? "text-[#b45309]"
+                                : "text-[#4b5563]"
+                          }`}
+                        >
+                          {row.returnRatePct}%
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[4px] overflow-hidden flex flex-col">
+          <div className="px-4 py-2.5 bg-[#f9fafb] border-b border-[#d1d5db] flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-bold text-[#111827] flex items-center gap-1.5">
+              <ShieldAlert className="w-4 h-4 text-[#0f766e]" />
+              রিপেয়ার কোয়ালিটি ও শীর্ষ মডেল (Quality & Top Models)
+            </h3>
+            {deviceReport.topBrand && (
+              <span className="text-[11px] font-semibold text-[#0f766e] bg-[#f0fdfa] border border-[#99f6e4] px-2 py-0.5 rounded-[3px]">
+                সেরা: {deviceReport.topBrand.brand}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 divide-x divide-[#d1d5db] border-b border-[#d1d5db] bg-[#f9fafb]">
+            <div className="px-3 py-2.5">
+              <div className="text-[11px] text-[#4b5563]">সফল ডেলিভারি রেট</div>
+              <div className="text-[16px] font-bold num text-[#15803d] mt-0.5">
+                {deviceReport.successRatePct}%
+              </div>
+              <div className="text-[10px] text-[#6b7280] num">
+                {deviceReport.deliveredCount}টি ডেলিভারড
+              </div>
+            </div>
+            <div className="px-3 py-2.5">
+              <div className="text-[11px] text-[#4b5563]">রিটার্ন রেট</div>
+              <div
+                className={`text-[16px] font-bold num mt-0.5 ${
+                  deviceReport.returnRatePct >= 15
+                    ? "text-[#b91c1c]"
+                    : deviceReport.returnRatePct > 0
+                      ? "text-[#b45309]"
+                      : "text-[#111827]"
+                }`}
+              >
+                {deviceReport.returnRatePct}%
+              </div>
+              <div className="text-[10px] text-[#6b7280] num">
+                {deviceReport.returnedCount}টি রিটার্নড
+              </div>
+            </div>
+            <div className="px-3 py-2.5">
+              <div className="text-[11px] text-[#4b5563]">ওয়ারেন্টি ক্লেইম</div>
+              <div
+                className={`text-[16px] font-bold num mt-0.5 ${
+                  deviceReport.warrantyClaimCount > 0
+                    ? "text-[#b45309]"
+                    : "text-[#111827]"
+                }`}
+              >
+                {deviceReport.warrantyClaimCount}টি
+              </div>
+              <div className="text-[10px] text-[#6b7280] num">
+                হার: {deviceReport.warrantyClaimRatePct}%
+              </div>
+            </div>
+          </div>
+
+          {deviceReport.topModels.length === 0 ? (
+            <div className="px-4 py-8 text-center text-[12px] text-[#6b7280]">
+              শীর্ষ মডেল দেখানোর মতো পর্যাপ্ত রিপেয়ার ডেটা নেই।
+            </div>
+          ) : (
+            <div className="overflow-x-auto flex-1">
+              <table className="w-full text-left border-collapse text-[12px]">
+                <thead>
+                  <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                    <th className="py-2 px-3">মডেল</th>
+                    <th className="py-2 px-2 text-right">জব</th>
+                    <th className="py-2 px-2 text-right">আয়</th>
+                    <th className="py-2 px-2 text-right">নিট লাভ</th>
+                    <th className="py-2 px-3 text-right">গড় লাভ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e7eb]">
+                  {deviceReport.topModels.map((row) => (
+                    <tr key={row.model} className="hover:bg-[#f9fafb]">
+                      <td className="py-2 px-3">
+                        <div className="font-semibold text-[#111827] truncate max-w-[180px]">
+                          {row.model}
+                        </div>
+                        <div className="text-[10px] text-[#6b7280]">
+                          {row.brand}
+                          {row.warrantyClaims > 0 && (
+                            <span className="ml-1.5 text-[#b45309] font-semibold">
+                              • ওয়ারেন্টি {row.warrantyClaims}টি
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2 px-2 text-right num text-[#374151]">
+                        {row.totalJobs}
+                      </td>
+                      <td className="py-2 px-2 text-right num text-[#111827]">
+                        {formatBDT(row.revenue)}
+                      </td>
+                      <td
+                        className={`py-2 px-2 text-right num font-semibold ${
+                          row.netProfit >= 0 ? "text-[#15803d]" : "text-[#b91c1c]"
+                        }`}
+                      >
+                        {formatBDT(row.netProfit)}
+                      </td>
+                      <td className="py-2 px-3 text-right num text-[#4b5563]">
+                        {formatBDT(row.avgProfitPerJob)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       </div>
     </div>
