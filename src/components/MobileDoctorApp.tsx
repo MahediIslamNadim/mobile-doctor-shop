@@ -10,13 +10,17 @@ import {
   PieChart,
   Plus,
   ShieldCheck,
+  Store,
   Wallet,
   X,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
+import { B2BPartnerSummary, computeB2BLedger } from "@/lib/b2b";
 import { todayDateKey } from "@/lib/format";
 import { isLowStock } from "@/lib/inventory";
 import { ActiveTab, JobStatus, RepairJob } from "@/lib/types";
+import { B2BLedgerView } from "./B2BLedgerView";
+import { B2BStatementModal } from "./B2BStatementModal";
 import { BudgetFundView } from "./BudgetFundView";
 import { CashbookView } from "./CashbookView";
 import { DashboardView } from "./DashboardView";
@@ -53,6 +57,10 @@ export function MobileDoctorApp() {
   const [editingJob, setEditingJob] = useState<RepairJob | null>(null);
   const [receiptJob, setReceiptJob] = useState<RepairJob | null>(null);
   const [dueJob, setDueJob] = useState<RepairJob | null>(null);
+  const [statementTarget, setStatementTarget] = useState<{
+    partner: B2BPartnerSummary;
+    monthLabel: string;
+  } | null>(null);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -76,6 +84,7 @@ export function MobileDoctorApp() {
       j.status === "Pending" || j.status === "Working" || j.status === "Ready"
   ).length;
   const lowStockCount = inventoryParts.filter(isLowStock).length;
+  const b2bPartnersWithDue = computeB2BLedger(jobs).partnersWithDue;
 
   const tabs: Array<{
     id: ActiveTab;
@@ -89,6 +98,12 @@ export function MobileDoctorApp() {
       label: "রিপেয়ার খাতা",
       Icon: BookOpenCheck,
       badge: activeJobsCount,
+    },
+    {
+      id: "b2b",
+      label: "B2B খাতা",
+      Icon: Store,
+      badge: b2bPartnersWithDue > 0 ? b2bPartnersWithDue : undefined,
     },
     { id: "warranty", label: "ওয়ারেন্টি চেক", Icon: ShieldCheck },
     {
@@ -236,6 +251,17 @@ export function MobileDoctorApp() {
           />
         )}
 
+        {activeTab === "b2b" && (
+          <B2BLedgerView
+            onEditJob={handleEditJob}
+            onOpenReceipt={setReceiptJob}
+            onCollectDue={setDueJob}
+            onOpenStatement={(partner, monthLabel) =>
+              setStatementTarget({ partner, monthLabel })
+            }
+          />
+        )}
+
         {activeTab === "warranty" && (
           <WarrantyCheckerView
             onOpenReceipt={setReceiptJob}
@@ -279,6 +305,12 @@ export function MobileDoctorApp() {
       <ReceiptModal job={receiptJob} onClose={() => setReceiptJob(null)} />
 
       <DuePaymentModal job={dueJob} onClose={() => setDueJob(null)} />
+
+      <B2BStatementModal
+        partner={statementTarget?.partner || null}
+        monthLabel={statementTarget?.monthLabel || "ALL"}
+        onClose={() => setStatementTarget(null)}
+      />
 
       {/* Crisp Flat Toast Notification */}
       {toast && (
