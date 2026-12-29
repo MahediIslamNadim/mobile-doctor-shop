@@ -5,6 +5,7 @@ import {
   Award,
   BarChart3,
   Calendar,
+  Clock,
   FileSpreadsheet,
   Printer,
   ShieldAlert,
@@ -20,6 +21,10 @@ import {
   getAvailableAnalyticsMonths,
 } from "@/lib/analytics";
 import { computeDeviceProfitability } from "@/lib/deviceAnalytics";
+import {
+  computeTurnaroundAnalytics,
+  formatTurnaroundDuration,
+} from "@/lib/turnaroundAnalytics";
 import { formatBDT } from "@/lib/format";
 import {
   CATEGORY_SHORT_LABELS,
@@ -61,6 +66,11 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
   const deviceReport = useMemo(
     () => computeDeviceProfitability(jobs, jobEvents, selectedPeriod),
     [jobs, jobEvents, selectedPeriod]
+  );
+
+  const tatReport = useMemo(
+    () => computeTurnaroundAnalytics(jobs, selectedPeriod),
+    [jobs, selectedPeriod]
   );
 
   const maxBrandProfit = Math.max(
@@ -747,6 +757,134 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
           )}
         </section>
       </div>
+
+      {/* Repair Turnaround Time (TAT) & Workshop Speed Analytics */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="px-3.5 py-2.5 border-b border-[#d1d5db] bg-[#f9fafb] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-4 h-4 text-[#0f766e]" />
+            <div>
+              <h3 className="text-xs font-bold text-[#111827]">
+                রিপেয়ার টার্নঅ্যারাউন্ড টাইম (TAT) ও ওয়ার্কশপ স্পিড
+              </h3>
+              <p className="text-[11px] text-[#4b5563]">
+                জব গ্রহণ থেকে ডেলিভারি পর্যন্ত গড় সময়, সেম-ডে ডেলিভারি হার ও ক্যাটাগরি-ভিত্তিক গতি
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="px-2 py-0.5 rounded-[4px] bg-[#f3f4f6] border border-[#d1d5db] text-[#374151] num">
+              ডেলিভার্ড: {tatReport.deliveredCount}টি
+            </span>
+            {tatReport.over72hCount > 0 && (
+              <span className="px-2 py-0.5 rounded-[4px] bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] font-semibold num">
+                ৭২+ ঘণ্টা বিলম্ব: {tatReport.over72hCount}টি
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* 4-Cell KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-[#e5e7eb] border-b border-[#d1d5db]">
+          <div className="p-3">
+            <div className="text-[11px] text-[#4b5563]">গড় ডেলিভারি সময় (Avg TAT)</div>
+            <div className="text-base font-bold text-[#111827] num mt-0.5">
+              {tatReport.deliveredCount > 0
+                ? formatTurnaroundDuration(tatReport.avgHours)
+                : "—"}
+            </div>
+            <div className="text-[10px] text-[#6b7280] num mt-0.5">
+              মিডিয়ান: {tatReport.deliveredCount > 0 ? formatTurnaroundDuration(tatReport.medianHours) : "—"}
+            </div>
+          </div>
+
+          <div className="p-3">
+            <div className="text-[11px] text-[#4b5563]">সেম-ডে ডেলিভারি (≤২৪ ঘণ্টা)</div>
+            <div className="text-base font-bold text-[#0f766e] num mt-0.5">
+              {tatReport.sameDayRatePct}%
+            </div>
+            <div className="text-[10px] text-[#6b7280] num mt-0.5">
+              {tatReport.sameDayCount} / {tatReport.deliveredCount} জব • দ্রুততম: {formatTurnaroundDuration(tatReport.fastestHours)}
+            </div>
+          </div>
+
+          <div className="p-3">
+            <div className="text-[11px] text-[#4b5563]">৪৮ ঘণ্টার মধ্যে ডেলিভারি</div>
+            <div className="text-base font-bold text-[#15803d] num mt-0.5">
+              {tatReport.within48hRatePct}%
+            </div>
+            <div className="text-[10px] text-[#6b7280] num mt-0.5">
+              {tatReport.within48hCount}টি জব • সর্বোচ্চ: {formatTurnaroundDuration(tatReport.slowestHours)}
+            </div>
+          </div>
+
+          <div className="p-3">
+            <div className="text-[11px] text-[#4b5563]">বর্তমান বেঞ্চ ওয়ার্কলোড</div>
+            <div className="text-base font-bold text-[#111827] num mt-0.5">
+              {tatReport.activePendingCount + tatReport.activeWorkingCount + tatReport.activeReadyCount}টি সক্রিয়
+            </div>
+            <div className="text-[10px] text-[#6b7280] num mt-0.5">
+              পেন্ডিং {tatReport.activePendingCount} • কাজ চলছে {tatReport.activeWorkingCount} • রেডি {tatReport.activeReadyCount}
+            </div>
+          </div>
+        </div>
+
+        {/* Category Turnaround Breakdown Table */}
+        {tatReport.byCategory.length === 0 ? (
+          <div className="px-4 py-6 text-center text-[12px] text-[#6b7280]">
+            এই সময়কালে ডেলিভার্ড জব না থাকায় টার্নঅ্যারাউন্ড হিসাব পাওয়া যায়নি।
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[12px]">
+              <thead>
+                <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                  <th className="py-2 px-3">রিপেয়ার ক্যাটাগরি</th>
+                  <th className="py-2 px-2 text-right">ডেলিভার্ড</th>
+                  <th className="py-2 px-2 text-right">গড় সময়</th>
+                  <th className="py-2 px-2 text-right">সেম-ডে %</th>
+                  <th className="py-2 px-2 text-right">দ্রুততম</th>
+                  <th className="py-2 px-3 text-right">সর্বোচ্চ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e7eb]">
+                {tatReport.byCategory.map((row) => (
+                  <tr key={row.category} className="hover:bg-[#f9fafb]">
+                    <td className="py-2 px-3 font-semibold text-[#111827]">
+                      {row.category}
+                    </td>
+                    <td className="py-2 px-2 text-right num text-[#374151]">
+                      {row.deliveredCount}
+                    </td>
+                    <td className="py-2 px-2 text-right num font-semibold text-[#111827]">
+                      {formatTurnaroundDuration(row.avgHours)}
+                    </td>
+                    <td className="py-2 px-2 text-right num">
+                      <span
+                        className={`inline-block px-1.5 py-0.5 rounded-[4px] text-[11px] font-semibold ${
+                          row.sameDayRatePct >= 70
+                            ? "bg-[#ecfdf5] text-[#15803d] border border-[#bbf7d0]"
+                            : row.sameDayRatePct >= 40
+                            ? "bg-[#fffbeb] text-[#b45309] border border-[#fde68a]"
+                            : "bg-[#fef2f2] text-[#b91c1c] border border-[#fecaca]"
+                        }`}
+                      >
+                        {row.sameDayRatePct}%
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right num text-[#4b5563]">
+                      {formatTurnaroundDuration(row.fastestHours)}
+                    </td>
+                    <td className="py-2 px-3 text-right num text-[#4b5563]">
+                      {formatTurnaroundDuration(row.slowestHours)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <CashbookStatementModal
         open={statementOpen}
