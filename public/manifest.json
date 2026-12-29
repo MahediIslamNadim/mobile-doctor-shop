@@ -1,0 +1,11 @@
+{
+  "name": "Mobile Doctor — Shop Ledger & Repair Manager",
+  "short_name": "Mobile Doctor",
+  "description": "Mobile repair shop job ledger, B2B khata, inventory, warranty & cashbook manager",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f4f6",
+  "theme_color": "#0f766e",
+  "orientation": "any",
+  "lang": "bn"
+}
