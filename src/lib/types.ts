@@ -85,6 +85,8 @@ export interface BudgetRules {
   emergency: number;
 }
 
+export type ThermalPaperWidth = "58mm" | "80mm";
+
 export interface ShopSettings {
   rules: BudgetRules;
   microscope_goal: number;
@@ -96,6 +98,8 @@ export interface ShopSettings {
   shop_location: string;
   shop_phone: string;
   default_warranty_condition: string;
+  thermal_paper_width?: ThermalPaperWidth;
+  whatsapp_receipt_template?: string;
 }
 
 export interface LedgerBackupPayload {
@@ -145,6 +149,15 @@ export const INCOME_CATEGORIES: IncomeCategory[] = [
 
 export const DEFAULT_WARRANTY_CONDITION =
   "ড্যামেজ, ভাঙা বা পানি লাগলে ওয়ারেন্টি বাতিল";
+
+export const DEFAULT_WHATSAPP_RECEIPT_TEMPLATE = `আসসালামু আলাইকুম {{customer_name}},
+{{shop_name}} ({{shop_location}}) থেকে আপনার রিপেয়ার রিসিপ্ট:
+• Job ID: {{job_id}} | Seal: {{seal_code}}
+• মডেল: {{device_model}} ({{problem}})
+• স্ট্যাটাস: {{status}} | তারিখ: {{delivered_date}}
+• মোট বিল: {{service_charge}} | জমা: {{paid_amount}} | বাকি: {{due_amount}}
+• ওয়ারেন্টি: {{warranty_days}} ({{warranty_condition}})
+ধন্যবাদ — {{shop_name}} ({{shop_phone}})`;
 
 export const DEFAULT_BUDGET_RULES: BudgetRules = {
   parts: 35,
