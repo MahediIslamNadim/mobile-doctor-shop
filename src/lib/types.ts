@@ -120,6 +120,7 @@ export type ActiveTab =
   | "warranty"
   | "inventory"
   | "cashbook"
+  | "analytics"
   | "budget"
   | "settings";
 
