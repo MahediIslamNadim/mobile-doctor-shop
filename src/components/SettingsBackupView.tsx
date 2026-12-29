@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Database,
   Download,
+  HardDrive,
   History,
   KeyRound,
   Lock,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import type { AuditLogEntry } from "@/lib/auditLog";
+import type { ServerStorageHealth } from "@/lib/serverBackups";
 import {
   buildInventoryCsv,
   buildJobsCsv,
@@ -43,6 +45,14 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   part_deleted: "পার্টস ডিলিট",
   ledger_restore: "ব্যাকআপ রিস্টোর",
 };
+
+
+function formatBytesClient(bytes: number): string {
+  const safe = Math.max(0, Number(bytes) || 0);
+  if (safe < 1024) return `${Math.round(safe)} B`;
+  if (safe < 1024 * 1024) return `${(safe / 1024).toFixed(1)} KB`;
+  return `${(safe / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export function SettingsBackupView() {
   const {
@@ -92,6 +102,82 @@ export function SettingsBackupView() {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
 
+  // Ubuntu VPS Server Snapshots & Storage Health State
+  const [serverHealth, setServerHealth] = useState<ServerStorageHealth | null>(
+    null
+  );
+  const [backupsLoading, setBackupsLoading] = useState(false);
+  const [backupActionBusy, setBackupActionBusy] = useState<string | null>(null);
+
+  const fetchServerBackups = useCallback(async () => {
+    if (authMode !== "vps-server") return;
+    setBackupsLoading(true);
+    try {
+      const res = await fetch("/api/backups", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { health?: ServerStorageHealth };
+        if (data.health) {
+          setServerHealth(data.health);
+        }
+      }
+    } catch {
+      // ignore network error in UI
+    } finally {
+      setBackupsLoading(false);
+    }
+  }, [authMode]);
+
+  const handleCreateServerSnapshot = async () => {
+    setBackupActionBusy("create");
+    try {
+      const res = await fetch("/api/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create" }),
+      });
+      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        showToast(data.error || "স্ন্যাপশট তৈরি করা যায়নি।", "error");
+      } else {
+        showToast(data.message || "নতুন সার্ভার স্ন্যাপশট তৈরি হয়েছে।");
+        await fetchServerBackups();
+      }
+    } catch {
+      showToast("সার্ভারের সাথে সংযোগ করা যায়নি।", "error");
+    } finally {
+      setBackupActionBusy(null);
+    }
+  };
+
+  const handleRestoreServerSnapshot = async (filename: string) => {
+    if (
+      !window.confirm(
+        `আপনি কি নিশ্চিতভাবে সার্ভার স্ন্যাপশট "${filename}" থেকে ডেটাবেজ রিস্টোর করতে চান? (বর্তমান ডেটার একটি সেফটি স্ন্যাপশট আগে অটো-সেভ হবে)`
+      )
+    ) {
+      return;
+    }
+    setBackupActionBusy(filename);
+    try {
+      const res = await fetch("/api/backups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore", filename }),
+      });
+      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        showToast(data.error || "স্ন্যাপশট রিস্টোর করা যায়নি।", "error");
+      } else {
+        showToast(data.message || "স্ন্যাপশট রিস্টোর সম্পন্ন হয়েছে।");
+        window.location.reload();
+      }
+    } catch {
+      showToast("সার্ভারের সাথে সংযোগ করা যায়নি।", "error");
+    } finally {
+      setBackupActionBusy(null);
+    }
+  };
+
   const fetchAuditLogs = useCallback(async () => {
     if (authMode !== "vps-server") return;
     setAuditLoading(true);
@@ -112,7 +198,8 @@ export function SettingsBackupView() {
 
   useEffect(() => {
     fetchAuditLogs();
-  }, [fetchAuditLogs]);
+    fetchServerBackups();
+  }, [fetchAuditLogs, fetchServerBackups]);
 
   useEffect(() => {
     setShopName(settings.shop_name);
@@ -688,6 +775,138 @@ export function SettingsBackupView() {
             </button>
           </div>
         </form>
+      </section>
+
+      {/* Ubuntu VPS Server Snapshots & Storage Health */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+            <HardDrive className="w-3.5 h-3.5 text-[#0f766e]" />
+            Ubuntu VPS সার্ভার স্ন্যাপশট ও স্টোরেজ হেলথ (./data/backups/)
+          </h2>
+          {authMode === "vps-server" && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleCreateServerSnapshot}
+                disabled={backupActionBusy !== null}
+                className="ledger-btn-primary py-1 px-2.5 text-[11px] disabled:opacity-50"
+                id="create-server-snapshot-btn"
+              >
+                <Database className="w-3 h-3" />
+                {backupActionBusy === "create"
+                  ? "তৈরি হচ্ছে..."
+                  : "এখনই স্ন্যাপশট নিন"}
+              </button>
+              <button
+                type="button"
+                onClick={fetchServerBackups}
+                disabled={backupsLoading}
+                className="ledger-btn-secondary py-1 px-2 text-[11px]"
+              >
+                <RefreshCw
+                  className={`w-3 h-3 ${backupsLoading ? "animate-spin" : ""}`}
+                />
+                রিফ্রেশ
+              </button>
+            </div>
+          )}
+        </div>
+
+        {authMode !== "vps-server" ? (
+          <div className="p-4 text-xs text-[#4b5563]">
+            সার্ভার-সাইড অটো স্ন্যাপশট (<code className="font-mono">./data/backups/</code>) Ubuntu VPS মোডে স্বয়ংক্রিয়ভাবে চালু থাকে।
+          </div>
+        ) : (
+          <div className="divide-y divide-[#e5e7eb]">
+            {serverHealth && (
+              <div className="grid grid-cols-3 border-b border-[#d1d5db] text-xs">
+                <div className="p-3 border-r border-[#d1d5db]">
+                  <div className="text-[11px] text-[#4b5563]">মূল ডেটাবেজ সাইজ</div>
+                  <div className="num font-bold text-[#111827] mt-0.5">
+                    {formatBytesClient(serverHealth.dbSizeBytes)}
+                  </div>
+                </div>
+                <div className="p-3 border-r border-[#d1d5db]">
+                  <div className="text-[11px] text-[#4b5563]">সার্ভার স্ন্যাপশট</div>
+                  <div className="num font-bold text-[#0f766e] mt-0.5">
+                    {serverHealth.backupCount}টি ({formatBytesClient(serverHealth.totalBackupBytes)})
+                  </div>
+                </div>
+                <div className="p-3">
+                  <div className="text-[11px] text-[#4b5563]">সর্বশেষ সেভ (UTC)</div>
+                  <div className="num font-medium text-[#111827] mt-0.5 truncate">
+                    {serverHealth.dbUpdatedAt
+                      ? serverHealth.dbUpdatedAt.replace("T", " ").slice(0, 19)
+                      : "—"}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!serverHealth || serverHealth.backups.length === 0 ? (
+              <div className="p-4 text-xs text-[#4b5563]">
+                এখনো কোনো সার্ভার স্ন্যাপশট পাওয়া যায়নি।
+              </div>
+            ) : (
+              <div className="overflow-x-auto ledger-scroll">
+                <table className="w-full text-xs text-left border-collapse min-w-[680px]">
+                  <thead>
+                    <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
+                      <th className="px-3 py-2 font-semibold">স্ন্যাপশট ফাইল</th>
+                      <th className="px-3 py-2 font-semibold">তারিখ ও সময় (UTC)</th>
+                      <th className="px-3 py-2 font-semibold">রেকর্ড (জব / লেনদেন / পার্টস)</th>
+                      <th className="px-3 py-2 font-semibold text-right">সাইজ</th>
+                      <th className="px-3 py-2 font-semibold text-right">অ্যাকশন</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e7eb]">
+                    {serverHealth.backups.slice(0, 15).map((snap) => (
+                      <tr key={snap.filename} className="hover:bg-[#f9fafb]">
+                        <td className="px-3 py-2 font-mono font-semibold text-[#0f766e] whitespace-nowrap">
+                          {snap.filename}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
+                          {snap.updatedAt.replace("T", " ").slice(0, 19)}
+                        </td>
+                        <td className="px-3 py-2 num text-[#111827] whitespace-nowrap">
+                          {snap.jobCount} জব · {snap.transactionCount} লেনদেন · {snap.partCount} পার্টস
+                        </td>
+                        <td className="px-3 py-2 text-right num text-[#4b5563] whitespace-nowrap">
+                          {formatBytesClient(snap.sizeBytes)}
+                        </td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <a
+                              href={`/api/backups?download=${encodeURIComponent(snap.filename)}`}
+                              className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-white px-2 py-1 text-[11px] text-[#111827] hover:bg-[#f3f4f6]"
+                            >
+                              <Download className="w-3 h-3" />
+                              ডাউনলোড
+                            </a>
+                            <button
+                              type="button"
+                              disabled={backupActionBusy !== null}
+                              onClick={() =>
+                                handleRestoreServerSnapshot(snap.filename)
+                              }
+                              className="inline-flex items-center gap-1 rounded-[4px] border border-[#fde68a] bg-[#fffbeb] px-2 py-1 text-[11px] font-semibold text-[#b45309] hover:bg-[#fef3c7] disabled:opacity-50 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              {backupActionBusy === snap.filename
+                                ? "রিস্টোর হচ্ছে..."
+                                : "রিস্টোর"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Server-Side Security Audit Log */}
