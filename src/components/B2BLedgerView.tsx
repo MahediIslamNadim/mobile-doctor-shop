@@ -2,7 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Banknote,
+  Download,
   MessageCircle,
   Printer,
   ReceiptText,
@@ -16,7 +18,11 @@ import {
   computeB2BLedger,
   getAvailableB2BMonths,
 } from "@/lib/b2b";
-import { formatBDT, toShopDateKey } from "@/lib/format";
+import {
+  computeB2BCollectionInsights,
+  exportB2BPartnersCsv,
+} from "@/lib/b2bInsights";
+import { formatBDT, todayDateKey, toShopDateKey } from "@/lib/format";
 import { RepairJob } from "@/lib/types";
 import { evaluateWarranty } from "@/lib/warranty";
 import { JobStatusBadge, WarrantyBadge } from "./StatusBadge";
@@ -46,6 +52,10 @@ export function B2BLedgerView({
     () => computeB2BLedger(jobs, monthFilter),
     [jobs, monthFilter]
   );
+  const insights = useMemo(
+    () => computeB2BCollectionInsights(overview.partners),
+    [overview.partners]
+  );
 
   const filteredPartners = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -72,6 +82,18 @@ export function B2BLedgerView({
     }
     return filteredPartners[0];
   }, [filteredPartners, selectedKey]);
+
+  const handleExportB2BCsv = () => {
+    const csv = exportB2BPartnersCsv(filteredPartners, insights);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const periodSuffix = monthFilter === "ALL" ? "all" : monthFilter;
+    a.href = url;
+    a.download = `mobile-doctor-b2b-${periodSuffix}-${todayDateKey()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-4">
@@ -135,6 +157,49 @@ export function B2BLedgerView({
         </div>
       </section>
 
+      {/* B2B Collection Health & Credit Risk Strip */}
+      {overview.totalPartners > 0 && (
+        <div
+          className={`border rounded-[4px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+            insights.highRiskCount > 0
+              ? "border-[#fecaca] bg-[#fef2f2] text-[#991b1b]"
+              : insights.watchCount > 0
+                ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
+                : "border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e]"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span className="num">
+              কালেকশন রেট <strong>{insights.overallCollectionRatePct}%</strong> ·
+              B2B নিট লাভ{" "}
+              <strong>{formatBDT(insights.totalB2BNetProfit)}</strong>
+              {insights.highRiskCount > 0 && (
+                <> · ঝুঁকিপূর্ণ বাকি: <strong>{insights.highRiskCount}টি দোকান</strong></>
+              )}
+              {insights.watchCount > 0 && (
+                <> · সতর্ক: <strong>{insights.watchCount}টি</strong></>
+              )}
+            </span>
+          </div>
+          {insights.priorityCollection.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {insights.priorityCollection.slice(0, 3).map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setSelectedKey(item.key)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-white border border-current text-[11px] font-semibold hover:opacity-85 cursor-pointer num"
+                >
+                  <span>{item.partner.shopName}</span>
+                  <span>({formatBDT(item.partner.totalDue)})</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Partner Ledger Table */}
       <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
         <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
@@ -144,9 +209,21 @@ export function B2BLedgerView({
               B2B পার্টনার দোকানদার তালিকা ({filteredPartners.length}টি)
             </h2>
           </div>
-          <span className="text-[11px] text-[#4b5563]">
-            নতুন জব এন্ট্রিতে কাস্টমার ধরন <strong>B2B</strong> দিলে এখানে অটো যুক্ত হয়
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-[#4b5563] hidden sm:inline">
+              নতুন জবে ধরন <strong>B2B</strong> দিলে এখানে অটো যুক্ত হয়
+            </span>
+            <button
+              type="button"
+              onClick={handleExportB2BCsv}
+              disabled={filteredPartners.length === 0}
+              className="ledger-btn-secondary py-1 px-2.5 text-[11px] disabled:opacity-50"
+              id="b2b-export-csv-btn"
+            >
+              <Download className="w-3.5 h-3.5 text-[#0f766e]" />
+              CSV এক্সপোর্ট
+            </button>
+          </div>
         </div>
 
         {/* Filter Bar */}
@@ -228,11 +305,31 @@ export function B2BLedgerView({
                       }`}
                     >
                       <td className="py-2.5 px-3">
-                        <div className="font-bold text-[#111827]">
-                          {partner.shopName}
+                        <div className="font-bold text-[#111827] flex flex-wrap items-center gap-1.5">
+                          <span>{partner.shopName}</span>
+                          {(() => {
+                            const ins = insights.byKey[partner.key];
+                            if (!ins) return null;
+                            if (ins.riskLevel === "high_risk") {
+                              return (
+                                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-[3px] bg-[#fef2f2] text-[#b91c1c] border border-[#fecaca] num">
+                                  ঝুঁকিপূর্ণ · {ins.oldestDueDays} দিন
+                                </span>
+                              );
+                            }
+                            if (ins.riskLevel === "watch") {
+                              return (
+                                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-[3px] bg-[#fffbeb] text-[#b45309] border border-[#fde68a] num">
+                                  সতর্ক · {ins.oldestDueDays} দিন
+                                </span>
+                              );
+                            }
+                            return null;
+                          })()}
                         </div>
                         <div className="text-[10px] text-[#4b5563] num">
-                          সর্বশেষ জব: {toShopDateKey(partner.lastJobAt)}
+                          সর্বশেষ জব: {toShopDateKey(partner.lastJobAt)} · কালেকশন{" "}
+                          {insights.byKey[partner.key]?.collectionRatePct ?? 100}%
                         </div>
                       </td>
                       <td className="py-2.5 px-3 num text-[#4b5563] whitespace-nowrap">
