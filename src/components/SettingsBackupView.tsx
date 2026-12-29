@@ -22,7 +22,12 @@ import {
   validateJsonBackup,
 } from "@/lib/backup";
 import { todayDateKey } from "@/lib/format";
-import { LedgerBackupPayload } from "@/lib/types";
+import { WHATSAPP_TEMPLATE_PLACEHOLDERS } from "@/lib/receiptTemplates";
+import {
+  DEFAULT_WHATSAPP_RECEIPT_TEMPLATE,
+  LedgerBackupPayload,
+  ThermalPaperWidth,
+} from "@/lib/types";
 
 export function SettingsBackupView() {
   const {
@@ -49,8 +54,15 @@ export function SettingsBackupView() {
   const [defaultCondition, setDefaultCondition] = useState(
     settings.default_warranty_condition
   );
+  const [thermalPaperWidth, setThermalPaperWidth] = useState<ThermalPaperWidth>(
+    settings.thermal_paper_width || "58mm"
+  );
+  const [whatsappTemplate, setWhatsappTemplate] = useState(
+    settings.whatsapp_receipt_template || DEFAULT_WHATSAPP_RECEIPT_TEMPLATE
+  );
 
-  const [pendingRestore, setPendingRestore] = useState<LedgerBackupPayload | null>(null);
+  const [pendingRestore, setPendingRestore] =
+    useState<LedgerBackupPayload | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -59,6 +71,10 @@ export function SettingsBackupView() {
     setShopLocation(settings.shop_location);
     setShopPhone(settings.shop_phone);
     setDefaultCondition(settings.default_warranty_condition);
+    setThermalPaperWidth(settings.thermal_paper_width || "58mm");
+    setWhatsappTemplate(
+      settings.whatsapp_receipt_template || DEFAULT_WHATSAPP_RECEIPT_TEMPLATE
+    );
   }, [settings]);
 
   const handleSaveShopInfo = async (e: React.FormEvent) => {
@@ -68,11 +84,20 @@ export function SettingsBackupView() {
       shop_location: shopLocation.trim(),
       shop_phone: shopPhone.trim(),
       default_warranty_condition: defaultCondition.trim(),
+      thermal_paper_width: thermalPaperWidth,
+      whatsapp_receipt_template:
+        whatsappTemplate.trim() || DEFAULT_WHATSAPP_RECEIPT_TEMPLATE,
     });
   };
 
   const handleExportJson = () => {
-    const payload = buildJsonBackup(jobs, jobEvents, transactions, settings, inventoryParts);
+    const payload = buildJsonBackup(
+      jobs,
+      jobEvents,
+      transactions,
+      settings,
+      inventoryParts
+    );
     const filename = `mobile-doctor-backup-${todayDateKey()}.json`;
     triggerFileDownload(
       JSON.stringify(payload, null, 2),
@@ -145,7 +170,9 @@ export function SettingsBackupView() {
             <div className="grid grid-cols-3 gap-2 border border-[#e5e7eb] bg-[#f9fafb] rounded-[4px] p-2.5 text-center num">
               <div>
                 <div className="text-[10px] text-[#4b5563]">মোট জব</div>
-                <div className="text-base font-bold text-[#111827]">{jobs.length}</div>
+                <div className="text-base font-bold text-[#111827]">
+                  {jobs.length}
+                </div>
               </div>
               <div className="border-x border-[#e5e7eb]">
                 <div className="text-[10px] text-[#4b5563]">মোট লেনদেন</div>
@@ -204,7 +231,9 @@ export function SettingsBackupView() {
                 </button>
               </div>
               <p className="text-[11px] text-[#4b5563]">
-                CSV ফাইলে UTF-8 BOM যুক্ত আছে — Microsoft Excel ও Google Sheets-এ বাংলা ফন্ট সঠিকভাবে দেখাবে এবং ফোন নম্বরের শুরুর শূন্য অক্ষত থাকবে।
+                CSV ফাইলে UTF-8 BOM যুক্ত আছে — Microsoft Excel ও Google
+                Sheets-এ বাংলা ফন্ট সঠিকভাবে দেখাবে এবং ফোন নম্বরের শুরুর শূন্য
+                অক্ষত থাকবে।
               </p>
             </div>
 
@@ -325,7 +354,9 @@ export function SettingsBackupView() {
                 </span>
               </div>
               <div className="px-3 py-2 flex items-center justify-between gap-2">
-                <span className="text-[#4b5563]">পাসওয়ার্ড লক (OWNER_PASSWORD):</span>
+                <span className="text-[#4b5563]">
+                  পাসওয়ার্ড লক (OWNER_PASSWORD):
+                </span>
                 <span className="inline-flex items-center gap-1 font-medium text-[#111827]">
                   {ownerEmailConfigured ? (
                     <>
@@ -351,7 +382,21 @@ export function SettingsBackupView() {
                   Ubuntu VPS-এ পাসওয়ার্ড লক চালু করতে:
                 </p>
                 <p>
-                  আপনার VPS-এর প্রজেক্ট ফোল্ডারে <code className="font-mono text-[#111827]">.env.local</code> ফাইলে <code className="font-mono text-[#111827]">OWNER_PASSWORD</code> এবং <code className="font-mono text-[#111827]">SESSION_SECRET</code> সেট করে সার্ভিস রিস্টার্ট করুন। প্রতিদিন অটোমেটিক ব্যাকআপ <code className="font-mono text-[#111827]">./data/backups/</code> ফোল্ডারে জমা হয়।
+                  আপনার VPS-এর প্রজেক্ট ফোল্ডারে{" "}
+                  <code className="font-mono text-[#111827]">.env.local</code>{" "}
+                  ফাইলে{" "}
+                  <code className="font-mono text-[#111827]">
+                    OWNER_PASSWORD
+                  </code>{" "}
+                  এবং{" "}
+                  <code className="font-mono text-[#111827]">
+                    SESSION_SECRET
+                  </code>{" "}
+                  সেট করে সার্ভিস রিস্টার্ট করুন। প্রতিদিন অটোমেটিক ব্যাকআপ{" "}
+                  <code className="font-mono text-[#111827]">
+                    ./data/backups/
+                  </code>{" "}
+                  ফোল্ডারে জমা হয়।
                 </p>
                 <button
                   type="button"
@@ -376,16 +421,16 @@ export function SettingsBackupView() {
         </section>
       </div>
 
-      {/* Shop Profile & Receipt Configuration */}
+      {/* Shop Profile, Thermal Printer & WhatsApp Template Configuration */}
       <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
         <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5">
           <h2 className="text-xs font-bold text-[#111827]">
-            দোকান ও রিসিপ্ট তথ্য (Thermal Print / WhatsApp)
+            দোকান, থার্মাল প্রিন্টার (58mm/80mm) ও WhatsApp রিসিপ্ট টেমপ্লেট
           </h2>
         </div>
 
         <form onSubmit={handleSaveShopInfo} className="p-4 space-y-3 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block font-semibold text-[#111827] mb-1">
                 দোকানের নাম
@@ -420,6 +465,21 @@ export function SettingsBackupView() {
                 onChange={(e) => setShopPhone(e.target.value)}
               />
             </div>
+            <div>
+              <label className="block font-semibold text-[#111827] mb-1">
+                ডিফল্ট থার্মাল পেপার
+              </label>
+              <select
+                className="ledger-select w-full num"
+                value={thermalPaperWidth}
+                onChange={(e) =>
+                  setThermalPaperWidth(e.target.value as ThermalPaperWidth)
+                }
+              >
+                <option value="58mm">58mm (ছোট থার্মাল রোল)</option>
+                <option value="80mm">80mm (বড় থার্মাল রোল)</option>
+              </select>
+            </div>
           </div>
 
           <div>
@@ -432,6 +492,45 @@ export function SettingsBackupView() {
               value={defaultCondition}
               onChange={(e) => setDefaultCondition(e.target.value)}
             />
+          </div>
+
+          <div className="space-y-1.5 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="font-semibold text-[#111827]">
+                WhatsApp রিসিপ্ট টেমপ্লেট (কাস্টমাইজযোগ্য)
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setWhatsappTemplate(DEFAULT_WHATSAPP_RECEIPT_TEMPLATE)
+                }
+                className="text-[11px] font-semibold text-[#0f766e] hover:underline cursor-pointer"
+              >
+                ডিফল্ট টেমপ্লেট রিসেট
+              </button>
+            </div>
+            <textarea
+              rows={5}
+              className="ledger-input font-mono text-[11px] leading-relaxed"
+              value={whatsappTemplate}
+              onChange={(e) => setWhatsappTemplate(e.target.value)}
+              id="whatsapp-template-textarea"
+            />
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {WHATSAPP_TEMPLATE_PLACEHOLDERS.map((token) => (
+                <button
+                  key={token}
+                  type="button"
+                  onClick={() =>
+                    setWhatsappTemplate((prev) => `${prev} ${token}`)
+                  }
+                  className="font-mono text-[10px] px-1.5 py-0.5 border border-[#d1d5db] rounded-[3px] bg-[#f9fafb] text-[#4b5563] hover:bg-[#f3f4f6] cursor-pointer"
+                  title="টেমপ্লেটে যোগ করুন"
+                >
+                  {token}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex justify-end pt-2 border-t border-[#e5e7eb]">

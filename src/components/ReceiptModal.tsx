@@ -1,277 +1,383 @@
 "use client";
 
-import React, { useState } from "react";
-import { Check, Copy, ExternalLink, MessageSquare, Printer, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import {
+  Check,
+  Copy,
+  MessageCircle,
+  Printer,
+  QrCode,
+  ReceiptText,
+  X,
+} from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { formatBDT, toShopDateKey } from "@/lib/format";
-import { RepairJob } from "@/lib/types";
 import {
-  buildReceiptText,
-  buildSmsUrl,
-  buildWhatsAppUrl,
-  evaluateWarranty,
-} from "@/lib/warranty";
+  buildReceiptWhatsAppUrl,
+  buildSealQrPayload,
+  generateSealMatrix,
+  renderWhatsAppTemplate,
+} from "@/lib/receiptTemplates";
+import {
+  JOB_STATUS_SHORT_LABELS,
+  RepairJob,
+  ThermalPaperWidth,
+} from "@/lib/types";
 
 interface ReceiptModalProps {
   job: RepairJob | null;
   onClose: () => void;
 }
 
+type PrintMode = "receipt" | "sticker";
+
+function SealMatrixSvg({
+  matrix,
+  pixelSize = 68,
+}: {
+  matrix: boolean[][];
+  pixelSize?: number;
+}) {
+  const n = matrix.length;
+  return (
+    <svg
+      width={pixelSize}
+      height={pixelSize}
+      viewBox={`0 0 ${n + 2} ${n + 2}`}
+      className="bg-white border border-[#111827] shrink-0"
+      aria-label="Job Seal QR Matrix"
+    >
+      <rect x={0} y={0} width={n + 2} height={n + 2} fill="#ffffff" />
+      {matrix.map((row, r) =>
+        row.map((on, c) =>
+          on ? (
+            <rect
+              key={`${r}-${c}`}
+              x={c + 1}
+              y={r + 1}
+              width={1}
+              height={1}
+              fill="#111827"
+            />
+          ) : null
+        )
+      )}
+    </svg>
+  );
+}
+
 export function ReceiptModal({ job, onClose }: ReceiptModalProps) {
   const { settings, showToast } = useLedger();
-  const [paperWidth, setPaperWidth] = useState<"58mm" | "80mm">("80mm");
+  const [printMode, setPrintMode] = useState<PrintMode>("receipt");
+  const [paperWidth, setPaperWidth] = useState<ThermalPaperWidth>(
+    settings.thermal_paper_width || "58mm"
+  );
   const [copied, setCopied] = useState(false);
+
+  const sealPayload = useMemo(
+    () => (job ? buildSealQrPayload(job, settings) : ""),
+    [job, settings]
+  );
+
+  const sealMatrix = useMemo(
+    () => (sealPayload ? generateSealMatrix(sealPayload, 21) : []),
+    [sealPayload]
+  );
 
   if (!job) return null;
 
-  const warranty = evaluateWarranty(job);
-  const receiptText = buildReceiptText(job, settings);
-  const whatsappUrl = buildWhatsAppUrl(job, settings);
-  const smsUrl = buildSmsUrl(job, settings);
+  const whatsappText = renderWhatsAppTemplate(
+    settings.whatsapp_receipt_template,
+    job,
+    settings
+  );
+  const whatsappUrl = buildReceiptWhatsAppUrl(job, settings);
+  const sealCode = job.seal_code || job.id;
+  const dateLabel = job.delivered_at
+    ? toShopDateKey(job.delivered_at)
+    : toShopDateKey(job.created_at);
+  const phoneLast4 = (job.customer_phone || "").replace(/\D/g, "").slice(-4);
+  const widthClass = paperWidth === "80mm" ? "w-[302px]" : "w-[220px]";
 
-  const handleCopy = async () => {
+  const handleCopyText = async () => {
     try {
-      await navigator.clipboard.writeText(receiptText.replace(/\*/g, ""));
+      await navigator.clipboard.writeText(whatsappText);
       setCopied(true);
       showToast("রিসিপ্ট টেক্সট কপি হয়েছে");
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => setCopied(false), 1800);
     } catch {
       showToast("কপি করা যায়নি", "error");
     }
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 sm:p-6 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block"
       role="dialog"
       aria-modal="true"
       aria-labelledby="receipt-modal-title"
     >
-      <div className="w-full max-w-xl bg-white border border-[#d1d5db] rounded-[6px] my-auto overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-3 no-print">
-          <div className="flex items-center gap-2">
-            <h2 id="receipt-modal-title" className="text-sm font-bold text-[#111827]">
-              রিসিপ্ট প্রিভিউ ও প্রিন্ট
-            </h2>
-            <span className="font-mono text-xs border border-[#d1d5db] bg-white px-1.5 py-0.5 rounded-[4px] text-[#0f766e] font-semibold">
-              {job.id}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="inline-flex border border-[#d1d5db] rounded-[4px] overflow-hidden text-xs">
-              <button
-                type="button"
-                onClick={() => setPaperWidth("58mm")}
-                className={`px-2 py-1 font-mono font-medium cursor-pointer ${
-                  paperWidth === "58mm"
-                    ? "bg-[#0f766e] text-white"
-                    : "bg-white text-[#4b5563] hover:bg-[#f9fafb]"
-                }`}
+      <div className="w-full max-w-xl bg-white border border-[#d1d5db] rounded-[6px] my-auto overflow-hidden print:border-0 print:rounded-none print:max-w-none print:w-auto">
+        {/* Modal Toolbar (hidden during print) */}
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-3 space-y-2.5 no-print">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2
+                id="receipt-modal-title"
+                className="text-sm font-bold text-[#111827]"
               >
-                58mm
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaperWidth("80mm")}
-                className={`px-2 py-1 font-mono font-medium border-l border-[#d1d5db] cursor-pointer ${
-                  paperWidth === "80mm"
-                    ? "bg-[#0f766e] text-white"
-                    : "bg-white text-[#4b5563] hover:bg-[#f9fafb]"
-                }`}
-              >
-                80mm
-              </button>
+                রিসিপ্ট ও থার্মাল স্টিকার — {job.id}
+              </h2>
+              <p className="text-[11px] text-[#4b5563]">
+                {job.customer_name} · {job.device_model}
+              </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-1 text-[#4b5563] hover:text-[#111827] rounded-[4px]"
+              className="p-1 text-[#4b5563] hover:text-[#111827] rounded-[4px] cursor-pointer"
               aria-label="বন্ধ করুন"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Mode + Paper Width + Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-[4px] border border-[#d1d5db] bg-white p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setPrintMode("receipt")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] font-semibold cursor-pointer ${
+                  printMode === "receipt"
+                    ? "bg-[#0f766e] text-white"
+                    : "text-[#4b5563] hover:text-[#111827]"
+                }`}
+                id="receipt-mode-btn"
+              >
+                <ReceiptText className="w-3.5 h-3.5" />
+                রিসিপ্ট
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintMode("sticker")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] font-semibold cursor-pointer ${
+                  printMode === "sticker"
+                    ? "bg-[#0f766e] text-white"
+                    : "text-[#4b5563] hover:text-[#111827]"
+                }`}
+                id="sticker-mode-btn"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                QR / Seal স্টিকার
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                value={paperWidth}
+                onChange={(e) =>
+                  setPaperWidth(e.target.value as ThermalPaperWidth)
+                }
+                className="ledger-select text-xs py-1 num"
+                aria-label="থার্মাল পেপার প্রস্থ"
+              >
+                <option value="58mm">58mm</option>
+                <option value="80mm">80mm</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleCopyText}
+                className="ledger-btn-secondary text-xs py-1"
+              >
+                {copied ? (
+                  <Check className="w-3.5 h-3.5 text-[#15803d]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                কপি
+              </button>
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ledger-btn-secondary text-xs py-1"
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-[#15803d]" />
+                WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="ledger-btn-primary text-xs py-1"
+                id="receipt-print-btn"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                প্রিন্ট
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Thermal Receipt Paper Preview */}
-        <div className="bg-[#f3f4f6] p-4 flex justify-center border-b border-[#d1d5db] overflow-x-auto">
-          <div
-            id="thermal-print-area"
-            data-paper={paperWidth}
-            className={`bg-white border border-[#9ca3af] text-[#111827] font-mono p-4 ${
-              paperWidth === "58mm"
-                ? "w-[220px] text-[10.5px] leading-snug"
-                : "w-[302px] text-[11.5px] leading-relaxed"
-            }`}
-          >
-            <div className="text-center border-b border-dashed border-[#4b5563] pb-2 mb-2">
-              <div className="font-sans font-bold text-sm tracking-tight">
-                {settings.shop_name}
+        {/* Printable Preview Stage */}
+        <div className="p-5 bg-[#f3f4f6] flex justify-center print:bg-white print:p-0 print:block">
+          {printMode === "sticker" ? (
+            /* Compact Thermal QR / Seal Sticker Label (for inside phone or packet) */
+            <div
+              id="thermal-sticker-preview"
+              className={`${widthClass} bg-white border border-dashed border-[#111827] p-2.5 text-[#111827] font-mono text-[10px] leading-snug print:border-dashed`}
+            >
+              <div className="flex items-center justify-between border-b border-[#111827] pb-1 mb-1.5">
+                <span className="font-bold uppercase truncate">
+                  {settings.shop_name}
+                </span>
+                <span className="font-bold border border-[#111827] px-1 text-[9px]">
+                  SEAL
+                </span>
               </div>
-              <div className="font-sans text-[10px] text-[#4b5563]">
-                {settings.shop_location}
-              </div>
-              {settings.shop_phone && (
-                <div className="num text-[10px] mt-0.5">
-                  Phone: {settings.shop_phone}
+
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-xs font-extrabold tracking-tight">
+                    {job.id}
+                  </div>
+                  <div className="font-bold text-[10px]">
+                    Seal: {sealCode}
+                  </div>
+                  <div className="truncate font-sans font-semibold text-[10px]">
+                    {job.device_model}
+                  </div>
+                  <div className="truncate font-sans text-[9px] text-[#374151]">
+                    {job.problem}
+                  </div>
+                  <div className="text-[9px] num pt-0.5">
+                    {job.delivered_at ? "Del:" : "In:"} {dateLabel}
+                  </div>
+                  <div className="text-[9px] font-bold">
+                    W:{" "}
+                    {job.warranty_days > 0
+                      ? `${job.warranty_days}D`
+                      : "NO WTY"}
+                    {phoneLast4 ? ` · *${phoneLast4}` : ""}
+                  </div>
                 </div>
-              )}
-            </div>
-
-            <div className="border border-[#111827] px-2 py-1 mb-2 flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[9px] uppercase text-[#4b5563]">Job ID</div>
-                <div className="font-bold num">{job.id}</div>
+                <SealMatrixSvg
+                  matrix={sealMatrix}
+                  pixelSize={paperWidth === "80mm" ? 76 : 62}
+                />
               </div>
-              <div className="text-right">
-                <div className="text-[9px] uppercase text-[#4b5563]">Seal Code</div>
-                <div className="font-bold num">{job.seal_code || job.id}</div>
-              </div>
-            </div>
 
-            <div className="space-y-0.5 border-b border-dashed border-[#4b5563] pb-2 mb-2 font-sans">
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">কাস্টমার:</span>
-                <span className="font-semibold text-right">
-                  {job.customer_name} ({job.customer_type})
+              <div className="mt-1.5 pt-1 border-t border-dotted border-[#6b7280] flex items-center justify-between text-[8px] font-sans">
+                <span className="truncate">{job.customer_name}</span>
+                <span className="font-mono shrink-0">
+                  {job.due_amount > 0 ? `DUE ${job.due_amount}` : "PAID"}
                 </span>
               </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">ফোন:</span>
-                <span className="num text-right">{job.customer_phone}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">মডেল:</span>
-                <span className="font-medium text-right">{job.device_model}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">সমস্যা:</span>
-                <span className="text-right">{job.problem}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">IMEI:</span>
-                <span className="num text-right">
-                  {job.imei || "N/A (Seal Verified)"}
-                </span>
-              </div>
-              {job.device_color_mark && (
-                <div className="text-[10px] pt-0.5 text-[#374151]">
-                  মার্ক: {job.device_color_mark}
+            </div>
+          ) : (
+            /* Full 58mm / 80mm Customer Thermal Receipt */
+            <div
+              id="thermal-receipt-preview"
+              className={`${widthClass} bg-white border border-[#d1d5db] p-3.5 text-[#111827] text-[11px] leading-snug print:border-0 print:p-1`}
+            >
+              <div className="text-center border-b border-dashed border-[#9ca3af] pb-2 mb-2">
+                <div className="text-sm font-bold">{settings.shop_name}</div>
+                <div className="text-[10px] text-[#4b5563]">
+                  {settings.shop_location}
                 </div>
-              )}
-            </div>
+                {settings.shop_phone && (
+                  <div className="text-[10px] num text-[#4b5563]">
+                    ফোন: {settings.shop_phone}
+                  </div>
+                )}
+              </div>
 
-            <div className="space-y-0.5 border-b border-dashed border-[#4b5563] pb-2 mb-2 font-sans">
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">স্ট্যাটাস:</span>
-                <span className="font-semibold">{job.status}</span>
+              <div className="flex items-center justify-between font-mono text-[11px] font-bold border-b border-dashed border-[#9ca3af] pb-1.5 mb-2">
+                <span>ID: {job.id}</span>
+                <span>Seal: {sealCode}</span>
               </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">জমা তারিখ:</span>
-                <span className="num">{toShopDateKey(job.created_at)}</span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">ডেলিভারি:</span>
-                <span className="num">
-                  {warranty.deliveredDate || "অপেক্ষমাণ"}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-[#4b5563]">ওয়ারেন্টি:</span>
-                <span className="font-semibold num">
-                  {job.warranty_days > 0 ? `${job.warranty_days} দিন` : "নেই"}
-                </span>
-              </div>
-              {warranty.expiryDate && (
+
+              <div className="space-y-1 text-[11px] border-b border-dashed border-[#9ca3af] pb-2 mb-2">
                 <div className="flex justify-between gap-2">
-                  <span className="text-[#4b5563]">মেয়াদ শেষ:</span>
-                  <span className="font-bold num">{warranty.expiryDate}</span>
+                  <span className="text-[#4b5563]">কাস্টমার:</span>
+                  <span className="font-semibold text-right">
+                    {job.customer_name}
+                  </span>
                 </div>
-              )}
-            </div>
-
-            <div className="space-y-0.5 border-b border-dashed border-[#4b5563] pb-2 mb-2">
-              <div className="flex justify-between font-sans">
-                <span>মোট বিল:</span>
-                <span className="num font-semibold">
-                  {formatBDT(job.service_charge)}
-                </span>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#4b5563]">ফোন:</span>
+                  <span className="num text-right">{job.customer_phone}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#4b5563]">মডেল:</span>
+                  <span className="font-semibold text-right">
+                    {job.device_model}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#4b5563]">সমস্যা:</span>
+                  <span className="text-right">{job.problem}</span>
+                </div>
+                {job.imei && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#4b5563]">IMEI:</span>
+                    <span className="font-mono text-[10px] text-right">
+                      {job.imei}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#4b5563]">স্ট্যাটাস:</span>
+                  <span className="font-semibold text-right">
+                    {JOB_STATUS_SHORT_LABELS[job.status]}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#4b5563]">
+                    {job.delivered_at ? "ডেলিভারি:" : "জমা তারিখ:"}
+                  </span>
+                  <span className="num text-right">{dateLabel}</span>
+                </div>
               </div>
-              <div className="flex justify-between font-sans">
-                <span>জমা (Paid):</span>
-                <span className="num">{formatBDT(job.paid_amount)}</span>
+
+              <div className="space-y-1 text-[11px] num border-b border-dashed border-[#9ca3af] pb-2 mb-2">
+                <div className="flex justify-between">
+                  <span>মোট বিল:</span>
+                  <span className="font-bold">
+                    {formatBDT(job.service_charge)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>নগদ জমা:</span>
+                  <span>{formatBDT(job.paid_amount)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-xs">
+                  <span>বাকি (Due):</span>
+                  <span>{formatBDT(job.due_amount)}</span>
+                </div>
               </div>
-              <div className="flex justify-between font-sans font-bold border-t border-[#d1d5db] pt-1 mt-1">
-                <span>বাকি (Due):</span>
-                <span className="num">{formatBDT(job.due_amount)}</span>
+
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-dashed border-[#9ca3af]">
+                <div className="text-[10px] space-y-0.5">
+                  <div className="font-bold">
+                    ওয়ারেন্টি:{" "}
+                    {job.warranty_days > 0
+                      ? `${job.warranty_days} দিন`
+                      : "নেই"}
+                  </div>
+                  <div className="text-[9px] text-[#4b5563]">
+                    {job.warranty_condition ||
+                      settings.default_warranty_condition}
+                  </div>
+                </div>
+                <SealMatrixSvg matrix={sealMatrix} pixelSize={52} />
+              </div>
+
+              <div className="text-center text-[9px] text-[#4b5563] pt-1.5">
+                ওয়ারেন্টির জন্য রিসিপ্ট বা ভেতরের Seal অক্ষত রাখুন। ধন্যবাদ!
               </div>
             </div>
-
-            <div className="font-sans text-[9.5px] text-[#374151] space-y-1 text-center">
-              <p>{job.warranty_condition || settings.default_warranty_condition}</p>
-              <p className="font-semibold">
-                ভেতরের Seal Code / স্টিকার নষ্ট হলে ওয়ারেন্টি বাতিল।
-              </p>
-              <p className="pt-1 border-t border-dashed border-[#9ca3af] font-mono text-[9px]">
-                THANK YOU — MOBILE DOCTOR
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className="p-4 flex flex-wrap items-center justify-between gap-2 no-print">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="ledger-btn-primary"
-              id="receipt-print-btn"
-            >
-              <Printer className="w-4 h-4" />
-              প্রিন্ট ({paperWidth})
-            </button>
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#15803d] bg-[#f0fdf4] px-3 py-1.5 text-xs font-semibold text-[#15803d] hover:bg-[#dcfce7]"
-              id="receipt-whatsapp-btn"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              WhatsApp রিসিপ্ট
-            </a>
-            <a
-              href={smsUrl}
-              className="ledger-btn-secondary"
-              id="receipt-sms-btn"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              SMS
-            </a>
-          </div>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="ledger-btn-secondary"
-            id="receipt-copy-btn"
-          >
-            {copied ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-[#15803d]" />
-                কপি হয়েছে
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                টেক্সট কপি
-              </>
-            )}
-          </button>
+          )}
         </div>
       </div>
     </div>
