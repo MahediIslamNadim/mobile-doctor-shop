@@ -32,6 +32,7 @@ import { B2BStatementModal } from "./B2BStatementModal";
 import { BalanceSheetModal } from "./BalanceSheetModal";
 import { BudgetFundView } from "./BudgetFundView";
 import { CashbookView } from "./CashbookView";
+import { DailyClosingModal } from "./DailyClosingModal";
 import { DashboardView } from "./DashboardView";
 import { DuePaymentModal } from "./DuePaymentModal";
 import { InventoryView } from "./InventoryView";
@@ -78,6 +79,7 @@ export function MobileDoctorApp() {
     useState<AnalyticsPeriodFilter | null>(null);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  const [dailyClosingOpen, setDailyClosingOpen] = useState(false);
 
   // Global power-user keyboard shortcuts
   useEffect(() => {
@@ -119,6 +121,7 @@ export function MobileDoctorApp() {
       } else if (action.type === "close_overlay") {
         if (quickSearchOpen) setQuickSearchOpen(false);
         if (shortcutHelpOpen) setShortcutHelpOpen(false);
+        if (dailyClosingOpen) setDailyClosingOpen(false);
       } else if (action.type === "switch_tab") {
         e.preventDefault();
         if (action.tab === "jobs") setRegisterStatusFilter("ALL");
@@ -128,7 +131,7 @@ export function MobileDoctorApp() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen]);
+  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen]);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -360,6 +363,8 @@ export function MobileDoctorApp() {
             onNewJob={handleOpenNewJob}
             onOpenReceipt={setReceiptJob}
             onEditJob={handleEditJob}
+            onCollectDue={setDueJob}
+            onOpenDailyClosing={() => setDailyClosingOpen(true)}
           />
         )}
 
@@ -457,6 +462,11 @@ export function MobileDoctorApp() {
       <ShortcutHelpModal
         open={shortcutHelpOpen}
         onClose={() => setShortcutHelpOpen(false)}
+      />
+
+      <DailyClosingModal
+        open={dailyClosingOpen}
+        onClose={() => setDailyClosingOpen(false)}
       />
 
       {/* Crisp Flat Toast Notification */}

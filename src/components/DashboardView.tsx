@@ -1,9 +1,13 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Banknote,
+  CalendarCheck2,
+  CheckCircle2,
+  MessageCircle,
   Microscope,
   Package,
   Plus,
@@ -17,7 +21,13 @@ import {
   computeJobStatusBreakdown,
   computeMicroscopeFund,
 } from "@/lib/calculations";
-import { formatBDT, toShopDateKey } from "@/lib/format";
+import {
+  buildDueReminderWhatsAppUrl,
+  buildReadyPickupWhatsAppUrl,
+  computeDailyClosingSummary,
+  computeFollowUpQueues,
+} from "@/lib/dailyOps";
+import { formatBDT, todayDateKey, toShopDateKey } from "@/lib/format";
 import { computeInventorySummary } from "@/lib/inventory";
 import {
   ActiveTab,
@@ -34,6 +44,8 @@ interface DashboardViewProps {
   onNewJob: () => void;
   onOpenReceipt: (job: RepairJob) => void;
   onEditJob: (job: RepairJob) => void;
+  onCollectDue: (job: RepairJob) => void;
+  onOpenDailyClosing: () => void;
 }
 
 export function DashboardView({
@@ -41,7 +53,10 @@ export function DashboardView({
   onNewJob,
   onOpenReceipt,
   onEditJob,
+  onCollectDue,
+  onOpenDailyClosing,
 }: DashboardViewProps) {
+  const [queueTab, setQueueTab] = useState<"ready" | "due">("ready");
   const { jobs, transactions, inventoryParts, settings } = useLedger();
 
   const kpis = computeDashboardKPIs(jobs, transactions);
@@ -52,6 +67,9 @@ export function DashboardView({
 
   const overspentBuckets = buckets.filter((b) => b.overspent);
   const inventorySummary = computeInventorySummary(inventoryParts);
+  const todayKey = todayDateKey();
+  const dailySummary = computeDailyClosingSummary(jobs, transactions, todayKey);
+  const followUpQueues = computeFollowUpQueues(jobs);
   const maxCashflowAmount = Math.max(
     1,
     ...cashflow.map((item) => item.amount)
@@ -192,6 +210,200 @@ export function DashboardView({
               ডেলিভার্ড {kpis.deliveredJobsCount} · রিটার্ন {kpis.returnedJobsCount}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Daily Closing Snapshot & Ready/Due Follow-Up Action Hub */}
+      <section
+        aria-label="দৈনিক ক্যাশ ক্লোজিং ও ফলো-আপ হাব"
+        className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden"
+      >
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <span className="font-bold text-[#111827] flex items-center gap-1.5">
+              <CalendarCheck2 className="w-3.5 h-3.5 text-[#0f766e]" />
+              আজকের হিসাব ({todayKey})
+            </span>
+            <span className="num text-[#15803d] font-semibold">
+              আয়: {formatBDT(dailySummary.totalIncome)}
+            </span>
+            <span className="num text-[#b91c1c] font-semibold">
+              খরচ: {formatBDT(dailySummary.totalExpense)}
+            </span>
+            <span className="num text-[#111827] font-bold">
+              নিট ক্যাশ: {formatBDT(dailySummary.netCash)}
+            </span>
+            <span className="num text-[#4b5563]">
+              ডেলিভার্ড: {dailySummary.jobsDeliveredCount}টি
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenDailyClosing}
+            className="ledger-btn-primary py-1 px-2.5 text-xs"
+            id="dashboard-daily-closing-btn"
+          >
+            <CalendarCheck2 className="w-3.5 h-3.5" />
+            দৈনিক ক্লোজিং শিট
+          </button>
+        </div>
+
+        {/* Sub-tabs for Ready Pickup vs Due Follow-up */}
+        <div className="border-b border-[#e5e7eb] px-4 flex items-center gap-4 bg-white">
+          <button
+            type="button"
+            onClick={() => setQueueTab("ready")}
+            className={`py-2 text-xs font-semibold border-b-2 flex items-center gap-1.5 cursor-pointer ${
+              queueTab === "ready"
+                ? "border-[#0f766e] text-[#0f766e]"
+                : "border-transparent text-[#4b5563] hover:text-[#111827]"
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            ফোন রেডি — ডেলিভারি বাকি
+            <span className="num rounded-[4px] bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] px-1.5 text-[10px] font-bold">
+              {followUpQueues.totalReadyCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setQueueTab("due")}
+            className={`py-2 text-xs font-semibold border-b-2 flex items-center gap-1.5 cursor-pointer ${
+              queueTab === "due"
+                ? "border-[#b45309] text-[#b45309]"
+                : "border-transparent text-[#4b5563] hover:text-[#111827]"
+            }`}
+          >
+            <Banknote className="w-3.5 h-3.5" />
+            বকেয়া ফলো-আপ (Due)
+            <span className="num rounded-[4px] bg-[#fffbeb] border border-[#fde68a] text-[#b45309] px-1.5 text-[10px] font-bold">
+              {followUpQueues.totalDueCount} · {formatBDT(followUpQueues.totalDueAmount)}
+            </span>
+          </button>
+        </div>
+
+        <div className="divide-y divide-[#e5e7eb]">
+          {queueTab === "ready" ? (
+            followUpQueues.readyForPickup.length === 0 ? (
+              <div className="px-4 py-4 text-xs text-[#4b5563] text-center">
+                ডেলিভারির অপেক্ষায় কোনো রেডি ফোন নেই।
+              </div>
+            ) : (
+              followUpQueues.readyForPickup.slice(0, 5).map(({ job, waitingDays }) => {
+                const waUrl = buildReadyPickupWhatsAppUrl(job, settings);
+                return (
+                  <div
+                    key={job.id}
+                    className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-[#f9fafb]"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-semibold text-[#0f766e]">
+                          {job.id}
+                        </span>
+                        <span className="font-semibold text-[#111827]">
+                          {job.customer_name}
+                        </span>
+                        <CustomerTypeBadge type={job.customer_type} />
+                        <span className="num text-[11px] text-[#4b5563]">
+                          · {job.device_model}
+                        </span>
+                      </div>
+                      <div className="num text-[11px] text-[#4b5563] mt-0.5">
+                        {job.customer_phone || "ফোন নেই"} · অপেক্ষা: {waitingDays} দিন ·{" "}
+                        {job.due_amount > 0
+                          ? `বাকি ${formatBDT(job.due_amount)}`
+                          : "বিল পরিশোধিত"}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {waUrl && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-[#bbf7d0] bg-[#f0fdf4] px-2 py-1 text-[11px] font-semibold text-[#15803d] hover:bg-[#dcfce7]"
+                          title="WhatsApp-এ ফোন রেডি জানান"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          রেডি জানান
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onOpenReceipt(job)}
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-white px-2 py-1 text-[11px] text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
+                      >
+                        <ReceiptText className="w-3 h-3" />
+                        রিসিপ্ট
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )
+          ) : followUpQueues.dueFollowUps.length === 0 ? (
+            <div className="px-4 py-4 text-xs text-[#15803d] text-center font-medium">
+              দারুণ! কোনো কাস্টমারের কাছে বকেয়া নেই।
+            </div>
+          ) : (
+            followUpQueues.dueFollowUps.slice(0, 5).map(({ job, waitingDays }) => {
+              const waUrl = buildDueReminderWhatsAppUrl(job, settings);
+              return (
+                <div
+                  key={job.id}
+                  className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-[#f9fafb]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono font-semibold text-[#0f766e]">
+                        {job.id}
+                      </span>
+                      <span className="font-semibold text-[#111827]">
+                        {job.customer_name}
+                      </span>
+                      <CustomerTypeBadge type={job.customer_type} />
+                      <span className="num text-[11px] text-[#4b5563]">
+                        · {job.device_model}
+                      </span>
+                    </div>
+                    <div className="num text-[11px] text-[#4b5563] mt-0.5">
+                      {job.customer_phone || "ফোন নেই"} · বাকি:{" "}
+                      <span className="font-bold text-[#b45309]">
+                        {formatBDT(job.due_amount)}
+                      </span>{" "}
+                      ({waitingDays} দিন ধরে)
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {waUrl && (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-[#fde68a] bg-[#fffbeb] px-2 py-1 text-[11px] font-semibold text-[#b45309] hover:bg-[#fef3c7]"
+                        title="WhatsApp-এ বকেয়া রিমাইন্ডার পাঠান"
+                      >
+                        <MessageCircle className="w-3 h-3" />
+                        রিমাইন্ডার
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onCollectDue(job)}
+                      className="inline-flex items-center gap-1 rounded-[4px] border border-[#0f766e] bg-[#f0fdfa] px-2 py-1 text-[11px] font-semibold text-[#0f766e] hover:bg-[#ccfbf1] cursor-pointer"
+                    >
+                      <Banknote className="w-3 h-3" />
+                      জমা নিন
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </section>
 
