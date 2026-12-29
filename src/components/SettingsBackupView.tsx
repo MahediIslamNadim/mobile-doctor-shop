@@ -1,18 +1,22 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Database,
   Download,
+  History,
+  KeyRound,
   Lock,
+  RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
   Upload,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
+import type { AuditLogEntry } from "@/lib/auditLog";
 import {
   buildInventoryCsv,
   buildJobsCsv,
@@ -28,6 +32,17 @@ import {
   LedgerBackupPayload,
   ThermalPaperWidth,
 } from "@/lib/types";
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  login_success: "সফল লগইন",
+  login_failed: "ভুল লগইন",
+  login_rate_limited: "লগইন ব্লক (Rate Limit)",
+  password_changed: "পাসওয়ার্ড পরিবর্তন",
+  job_deleted: "জব ডিলিট",
+  transaction_deleted: "লেনদেন ডিলিট",
+  part_deleted: "পার্টস ডিলিট",
+  ledger_restore: "ব্যাকআপ রিস্টোর",
+};
 
 export function SettingsBackupView() {
   const {
@@ -66,6 +81,39 @@ export function SettingsBackupView() {
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Change Password State (Ubuntu VPS mode)
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  // Server Audit Log State
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  const fetchAuditLogs = useCallback(async () => {
+    if (authMode !== "vps-server") return;
+    setAuditLoading(true);
+    try {
+      const res = await fetch("/api/audit?limit=40", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { logs?: AuditLogEntry[] };
+        if (Array.isArray(data.logs)) {
+          setAuditLogs(data.logs);
+        }
+      }
+    } catch {
+      // ignore network error in UI
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [authMode]);
+
+  useEffect(() => {
+    fetchAuditLogs();
+  }, [fetchAuditLogs]);
+
   useEffect(() => {
     setShopName(settings.shop_name);
     setShopLocation(settings.shop_location);
@@ -88,6 +136,49 @@ export function SettingsBackupView() {
       whatsapp_receipt_template:
         whatsappTemplate.trim() || DEFAULT_WHATSAPP_RECEIPT_TEMPLATE,
     });
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    if (newPassword.trim().length < 8) {
+      setPasswordError("নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("নতুন পাসওয়ার্ড ও কনফার্ম পাসওয়ার্ড মেলেনি।");
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setPasswordError(data.error || "পাসওয়ার্ড পরিবর্তন করা যায়নি।");
+      } else {
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        showToast(data.message || "পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে।");
+        fetchAuditLogs();
+      }
+    } catch {
+      setPasswordError("সার্ভারের সাথে সংযোগ করা যায়নি।");
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   const handleExportJson = () => {
@@ -152,6 +243,7 @@ export function SettingsBackupView() {
     if (!pendingRestore) return;
     await restoreBackup(pendingRestore);
     setPendingRestore(null);
+    fetchAuditLogs();
   };
 
   return (
@@ -322,12 +414,12 @@ export function SettingsBackupView() {
           </div>
         </section>
 
-        {/* Owner Security & Ubuntu VPS Status */}
+        {/* Owner Security & Ubuntu VPS Status + Password Change */}
         <section className="lg:col-span-5 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
           <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#0f766e]" />
             <h2 className="text-xs font-bold text-[#111827]">
-              নিরাপত্তা ও Ubuntu VPS স্ট্যাটাস
+              নিরাপত্তা, পাসওয়ার্ড ও Ubuntu VPS স্ট্যাটাস
             </h2>
           </div>
 
@@ -355,7 +447,7 @@ export function SettingsBackupView() {
               </div>
               <div className="px-3 py-2 flex items-center justify-between gap-2">
                 <span className="text-[#4b5563]">
-                  পাসওয়ার্ড লক (OWNER_PASSWORD):
+                  পাসওয়ার্ড লক (Rate Limited):
                 </span>
                 <span className="inline-flex items-center gap-1 font-medium text-[#111827]">
                   {ownerEmailConfigured ? (
@@ -376,7 +468,76 @@ export function SettingsBackupView() {
               )}
             </div>
 
-            {authMode === "local-preview" ? (
+            {authMode === "vps-server" ? (
+              <>
+                {/* Safe Owner Password Change Form */}
+                <form
+                  onSubmit={handleChangePassword}
+                  className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3 space-y-2"
+                >
+                  <div className="font-semibold text-[#111827] flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-[#0f766e]" />
+                    পাসওয়ার্ড পরিবর্তন করুন (নিরাপদ scrypt হ্যাশ)
+                  </div>
+                  <input
+                    type="password"
+                    className="ledger-input bg-white"
+                    placeholder="বর্তমান পাসওয়ার্ড"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    autoComplete="current-password"
+                    required={ownerEmailConfigured}
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="password"
+                      className="ledger-input bg-white"
+                      placeholder="নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                    />
+                    <input
+                      type="password"
+                      className="ledger-input bg-white"
+                      placeholder="নতুন পাসওয়ার্ড পুনরায়"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                    />
+                  </div>
+                  {passwordError && (
+                    <div className="text-[11px] text-[#b91c1c] font-medium">
+                      {passwordError}
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={passwordSaving}
+                    className="ledger-btn-primary w-full text-xs py-1.5"
+                    id="change-password-btn"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    {passwordSaving
+                      ? "সংরক্ষণ হচ্ছে..."
+                      : "নতুন পাসওয়ার্ড সংরক্ষণ করুন"}
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  onClick={signOutOwner}
+                  className="ledger-btn-danger w-full text-xs"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  সাইন-আউট করুন
+                </button>
+              </>
+            ) : (
               <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3 space-y-2 text-[11px] text-[#4b5563]">
                 <p className="font-semibold text-[#111827]">
                   Ubuntu VPS-এ পাসওয়ার্ড লক চালু করতে:
@@ -392,11 +553,7 @@ export function SettingsBackupView() {
                   <code className="font-mono text-[#111827]">
                     SESSION_SECRET
                   </code>{" "}
-                  সেট করে সার্ভিস রিস্টার্ট করুন। প্রতিদিন অটোমেটিক ব্যাকআপ{" "}
-                  <code className="font-mono text-[#111827]">
-                    ./data/backups/
-                  </code>{" "}
-                  ফোল্ডারে জমা হয়।
+                  সেট করে সার্ভিস রিস্টার্ট করুন।
                 </p>
                 <button
                   type="button"
@@ -407,15 +564,6 @@ export function SettingsBackupView() {
                   মালিক লক স্ক্রিন প্রিভিউ করুন
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={signOutOwner}
-                className="ledger-btn-danger w-full text-xs"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                সাইন-আউট করুন
-              </button>
             )}
           </div>
         </section>
@@ -540,6 +688,82 @@ export function SettingsBackupView() {
             </button>
           </div>
         </form>
+      </section>
+
+      {/* Server-Side Security Audit Log */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between gap-2">
+          <h2 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+            <History className="w-3.5 h-3.5 text-[#0f766e]" />
+            সার্ভার সিকিউরিটি অডিট লগ (ডিলিট, রিস্টোর, পাসওয়ার্ড ও লগইন রেকর্ড)
+          </h2>
+          {authMode === "vps-server" && (
+            <button
+              type="button"
+              onClick={fetchAuditLogs}
+              disabled={auditLoading}
+              className="ledger-btn-secondary py-1 px-2 text-[11px]"
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${auditLoading ? "animate-spin" : ""}`}
+              />
+              রিফ্রেশ
+            </button>
+          )}
+        </div>
+
+        {authMode !== "vps-server" ? (
+          <div className="p-4 text-xs text-[#4b5563]">
+            সার্ভার-সাইড অডিট লগ (<code className="font-mono">./data/audit-log.json</code>) Ubuntu VPS মোডে স্বয়ংক্রিয়ভাবে চালু থাকে।
+          </div>
+        ) : auditLogs.length === 0 ? (
+          <div className="p-4 text-xs text-[#4b5563]">
+            এখনো কোনো অডিট লগ রেকর্ড হয়নি।
+          </div>
+        ) : (
+          <div className="overflow-x-auto ledger-scroll">
+            <table className="w-full text-xs text-left border-collapse min-w-[680px]">
+              <thead>
+                <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
+                  <th className="px-3 py-2 font-semibold">সময় (UTC)</th>
+                  <th className="px-3 py-2 font-semibold">অ্যাকশন</th>
+                  <th className="px-3 py-2 font-semibold">বিবরণ</th>
+                  <th className="px-3 py-2 font-semibold">IP</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e7eb]">
+                {auditLogs.map((entry) => {
+                  const badgeStyle =
+                    entry.severity === "critical"
+                      ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                      : entry.severity === "warning"
+                      ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
+                      : "border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]";
+                  return (
+                    <tr key={entry.id} className="hover:bg-[#f9fafb]">
+                      <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
+                        {entry.timestamp.replace("T", " ").slice(0, 19)}
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        <span
+                          className={`inline-block rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold ${badgeStyle}`}
+                        >
+                          {AUDIT_ACTION_LABELS[entry.action] || entry.action}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-[#111827]">
+                        {entry.summary}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
+                        {entry.ip}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );
