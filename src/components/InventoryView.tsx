@@ -9,6 +9,7 @@ import {
   Package,
   Plus,
   Search,
+  ShoppingCart,
   Trash2,
   X,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import {
   isLowStock,
   isOutOfStock,
 } from "@/lib/inventory";
+import { RestockOrderModal } from "./RestockOrderModal";
 import {
   InventoryPart,
   PART_CATEGORIES,
@@ -41,6 +43,7 @@ export function InventoryView() {
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<PartCategory | "ALL">("ALL");
   const [onlyLowStock, setOnlyLowStock] = useState(false);
+  const [restockModalOpen, setRestockModalOpen] = useState(false);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -150,13 +153,23 @@ export function InventoryView() {
                 .join(", ")}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setOnlyLowStock((prev) => !prev)}
-            className="font-semibold underline hover:no-underline cursor-pointer"
-          >
-            {onlyLowStock ? "সব পার্টস দেখুন" : "শুধু লো-স্টক দেখুন"}
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setRestockModalOpen(true)}
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[#b45309] bg-white px-2 py-0.5 text-[11px] font-bold text-[#b45309] hover:bg-[#fef3c7] cursor-pointer"
+            >
+              <ShoppingCart className="w-3 h-3" />
+              রিস্টক অর্ডার লিস্ট
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnlyLowStock((prev) => !prev)}
+              className="font-semibold underline hover:no-underline cursor-pointer"
+            >
+              {onlyLowStock ? "সব পার্টস দেখুন" : "শুধু লো-স্টক দেখুন"}
+            </button>
+          </div>
         </div>
       )}
 
@@ -218,6 +231,20 @@ export function InventoryView() {
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRestockModalOpen(true)}
+              className="ledger-btn-secondary text-xs py-1.5"
+              id="open-restock-order-btn"
+            >
+              <ShoppingCart className="w-3.5 h-3.5 text-[#0f766e]" />
+              রিস্টক অর্ডার
+              {summary.lowStockCount > 0 && (
+                <span className="num rounded-[3px] bg-[#fffbeb] border border-[#fde68a] text-[#b45309] px-1 text-[10px] font-bold">
+                  {summary.lowStockCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}
@@ -570,6 +597,10 @@ export function InventoryView() {
           </div>
         </div>
       )}
+      <RestockOrderModal
+        open={restockModalOpen}
+        onClose={() => setRestockModalOpen(false)}
+      />
     </div>
   );
 }
