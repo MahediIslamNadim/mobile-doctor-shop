@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Microscope,
+  Package,
   Plus,
   ReceiptText,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import {
   computeMicroscopeFund,
 } from "@/lib/calculations";
 import { formatBDT, toShopDateKey } from "@/lib/format";
+import { computeInventorySummary } from "@/lib/inventory";
 import {
   ActiveTab,
   CATEGORY_SHORT_LABELS,
@@ -40,7 +42,7 @@ export function DashboardView({
   onOpenReceipt,
   onEditJob,
 }: DashboardViewProps) {
-  const { jobs, transactions, settings } = useLedger();
+  const { jobs, transactions, inventoryParts, settings } = useLedger();
 
   const kpis = computeDashboardKPIs(jobs, transactions);
   const buckets = computeBudgetBuckets(transactions, settings.rules);
@@ -49,6 +51,7 @@ export function DashboardView({
   const statusBreakdown = computeJobStatusBreakdown(jobs);
 
   const overspentBuckets = buckets.filter((b) => b.overspent);
+  const inventorySummary = computeInventorySummary(inventoryParts);
   const maxCashflowAmount = Math.max(
     1,
     ...cashflow.map((item) => item.amount)
@@ -88,6 +91,30 @@ export function DashboardView({
             className="font-semibold underline hover:no-underline cursor-pointer"
           >
             বাজেট দেখুন
+          </button>
+        </div>
+      )}
+
+
+      {/* Low Stock Alert Strip */}
+      {inventorySummary.lowStockCount > 0 && (
+        <div className="border border-[#fde68a] bg-[#fffbeb] rounded-[4px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#b45309]">
+          <div className="flex items-center gap-2 font-medium">
+            <Package className="w-4 h-4 shrink-0" />
+            <span>
+              পার্টস লো-স্টক ({inventorySummary.lowStockCount}টি):{" "}
+              {inventorySummary.lowStockParts
+                .slice(0, 3)
+                .map((p) => `${p.part_name} (${p.qty_in_stock}টি)`)
+                .join(", ")}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("inventory")}
+            className="font-semibold underline hover:no-underline cursor-pointer"
+          >
+            স্টক দেখুন
           </button>
         </div>
       )}

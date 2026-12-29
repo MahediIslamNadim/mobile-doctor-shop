@@ -28,7 +28,7 @@ export function JobFormModal({
   onClose,
   onSaved,
 }: JobFormModalProps) {
-  const { settings, createJob, updateJob, jobEvents } = useLedger();
+  const { settings, inventoryParts, createJob, updateJob, jobEvents } = useLedger();
 
   const nextJobId = `MD-${settings.next_job_number || 1001}`;
 
@@ -74,6 +74,8 @@ export function JobFormModal({
   const [warrantyCondition, setWarrantyCondition] = useState(
     settings.default_warranty_condition
   );
+  const [usedPartId, setUsedPartId] = useState("");
+  const [usedPartQty, setUsedPartQty] = useState("1");
   const [notes, setNotes] = useState("");
   const [recordPartsExpense, setRecordPartsExpense] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +103,8 @@ export function JobFormModal({
       setWarrantyCondition(
         editingJob.warranty_condition || settings.default_warranty_condition
       );
+      setUsedPartId(editingJob.used_part_id || "");
+      setUsedPartQty(String(editingJob.used_part_qty || 1));
       setNotes(editingJob.notes || "");
       setRecordPartsExpense(false); // Avoid duplicate expense on edits unless explicitly checked
     } else {
@@ -120,6 +124,8 @@ export function JobFormModal({
       setPaidAmount("0");
       setWarrantyDays(30);
       setWarrantyCondition(settings.default_warranty_condition);
+      setUsedPartId("");
+      setUsedPartQty("1");
       setNotes("");
       setRecordPartsExpense(true);
     }
@@ -183,6 +189,8 @@ export function JobFormModal({
       warranty_condition: warrantyCondition,
       notes,
       recordPartsExpense,
+      used_part_id: usedPartId || null,
+      used_part_qty: usedPartId ? Math.max(1, Number(usedPartQty) || 1) : 0,
     };
 
     try {
@@ -437,6 +445,65 @@ export function JobFormModal({
               />
             </div>
           </div>
+
+
+          {/* Optional Inventory Part Deduction (New Jobs) */}
+          {!editingJob && inventoryParts.length > 0 && (
+            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-9">
+                  <label className="block text-xs font-semibold text-[#111827] mb-1">
+                    স্টক থেকে পার্টস ব্যবহার (ঐচ্ছিক — সেভ করলে স্টক অটো কমবে)
+                  </label>
+                  <select
+                    id="job-used-part"
+                    className="ledger-select w-full text-xs"
+                    value={usedPartId}
+                    onChange={(e) => {
+                      const pid = e.target.value;
+                      setUsedPartId(pid);
+                      const matched = inventoryParts.find((p) => p.id === pid);
+                      if (matched) {
+                        const qty = Math.max(1, Number(usedPartQty) || 1);
+                        setPartsCost(String(matched.unit_buy_price * qty));
+                      }
+                    }}
+                  >
+                    <option value="">-- স্টক থেকে কোনো পার্টস নির্বাচন করা হয়নি --</option>
+                    {inventoryParts.map((p) => (
+                      <option
+                        key={p.id}
+                        value={p.id}
+                        disabled={p.qty_in_stock <= 0}
+                      >
+                        {p.part_name} ({p.model_compatibility}) — স্টক: {p.qty_in_stock}টি · ৳{p.unit_buy_price}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-semibold text-[#111827] mb-1">
+                    সংখ্যা (Qty)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    disabled={!usedPartId}
+                    className="ledger-input num text-xs"
+                    value={usedPartQty}
+                    onChange={(e) => {
+                      setUsedPartQty(e.target.value);
+                      const matched = inventoryParts.find((p) => p.id === usedPartId);
+                      if (matched) {
+                        const qty = Math.max(1, Number(e.target.value) || 1);
+                        setPartsCost(String(matched.unit_buy_price * qty));
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Financials & Status */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
