@@ -13,6 +13,7 @@ import {
   Package,
   Plus,
   ReceiptText,
+  Wrench,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import {
@@ -39,7 +40,9 @@ import {
 } from "@/lib/types";
 import { evaluateWarranty } from "@/lib/warranty";
 import { CustomerTypeBadge, JobStatusBadge, WarrantyBadge } from "./StatusBadge";
+import { computeBenchMonitorReport } from "@/lib/benchMonitor";
 import { DueAgingModal } from "./DueAgingModal";
+import { BenchMonitorModal } from "./BenchMonitorModal";
 
 interface DashboardViewProps {
   onNavigate: (tab: ActiveTab, statusFilter?: JobStatus | "ALL") => void;
@@ -60,6 +63,7 @@ export function DashboardView({
 }: DashboardViewProps) {
   const [queueTab, setQueueTab] = useState<"ready" | "due">("ready");
   const [dueAgingOpen, setDueAgingOpen] = useState(false);
+  const [benchOpen, setBenchOpen] = useState(false);
   const { jobs, transactions, inventoryParts, settings } = useLedger();
 
   const kpis = computeDashboardKPIs(jobs, transactions);
@@ -73,6 +77,7 @@ export function DashboardView({
   const todayKey = todayDateKey();
   const dailySummary = computeDailyClosingSummary(jobs, transactions, todayKey);
   const followUpQueues = computeFollowUpQueues(jobs);
+  const benchReport = computeBenchMonitorReport(jobs, todayKey);
   const maxCashflowAmount = Math.max(
     1,
     ...cashflow.map((item) => item.amount)
@@ -240,7 +245,25 @@ export function DashboardView({
               ডেলিভার্ড: {dailySummary.jobsDeliveredCount}টি
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setBenchOpen(true)}
+              className={`ledger-btn-secondary py-1 px-2.5 text-xs ${
+                benchReport.totalOverdueCount > 0
+                  ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2]"
+                  : ""
+              }`}
+              id="dashboard-bench-sla-btn"
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              বেঞ্চ SLA
+              {benchReport.totalOverdueCount > 0 && (
+                <span className="num rounded-[3px] bg-[#b91c1c] text-white px-1 text-[10px] font-bold">
+                  {benchReport.totalOverdueCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setDueAgingOpen(true)}
@@ -804,6 +827,12 @@ export function DashboardView({
         open={dueAgingOpen}
         onClose={() => setDueAgingOpen(false)}
         onCollectDue={onCollectDue}
+      />
+
+      <BenchMonitorModal
+        open={benchOpen}
+        onClose={() => setBenchOpen(false)}
+        onEditJob={onEditJob}
       />
     </div>
   );
