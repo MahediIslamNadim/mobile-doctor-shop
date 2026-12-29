@@ -5,6 +5,7 @@ import {
   BarChart3,
   BookOpenCheck,
   Database,
+  Download,
   Keyboard,
   LayoutDashboard,
   Lock,
@@ -44,6 +45,11 @@ import { RepairRegisterView } from "./RepairRegisterView";
 import { SettingsBackupView } from "./SettingsBackupView";
 import { WarrantyCheckerView } from "./WarrantyCheckerView";
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 export function MobileDoctorApp() {
   const {
     hydrated,
@@ -80,6 +86,48 @@ export function MobileDoctorApp() {
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [dailyClosingOpen, setDailyClosingOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  // Register PWA manifest link, offline Service Worker, and install prompt
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (!document.querySelector('link[rel="manifest"]')) {
+      const link = document.createElement("link");
+      link.rel = "manifest";
+      link.href = "/manifest.json";
+      document.head.appendChild(link);
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => setInstallPrompt(null);
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch {
+      // ignore dismissed/cancelled prompt
+    } finally {
+      setInstallPrompt(null);
+    }
+  };
 
   // Global power-user keyboard shortcuts
   useEffect(() => {
@@ -231,6 +279,18 @@ export function MobileDoctorApp() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={() => void handleInstallApp()}
+                className="hidden md:inline-flex ledger-btn-secondary py-1.5 px-2 text-xs text-[#0f766e] border-[#99f6e4] bg-[#f0fdfa]"
+                title="ডেস্কটপ/মোবাইল অ্যাপ হিসেবে ইনস্টল করুন"
+                id="header-install-pwa-btn"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>অ্যাপ ইনস্টল</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setQuickSearchOpen(true)}
