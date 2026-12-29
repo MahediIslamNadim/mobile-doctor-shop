@@ -36,6 +36,7 @@ import { BalanceSheetModal } from "./BalanceSheetModal";
 import { BudgetFundView } from "./BudgetFundView";
 import { CashbookView } from "./CashbookView";
 import { CustomerDirectoryModal } from "./CustomerDirectoryModal";
+import { WarrantyLookupModal } from "./WarrantyLookupModal";
 import { DailyClosingModal } from "./DailyClosingModal";
 import { DashboardView } from "./DashboardView";
 import { DuePaymentModal } from "./DuePaymentModal";
@@ -92,6 +93,7 @@ export function MobileDoctorApp() {
   const [dailyClosingOpen, setDailyClosingOpen] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [customerDirOpen, setCustomerDirOpen] = useState(false);
+  const [warrantyOpen, setWarrantyOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   // Register PWA manifest link, offline Service Worker, and install prompt
@@ -178,6 +180,7 @@ export function MobileDoctorApp() {
         if (dailyClosingOpen) setDailyClosingOpen(false);
         if (quoteOpen) setQuoteOpen(false);
         if (customerDirOpen) setCustomerDirOpen(false);
+        if (warrantyOpen) setWarrantyOpen(false);
       } else if (action.type === "switch_tab") {
         e.preventDefault();
         if (action.tab === "jobs") setRegisterStatusFilter("ALL");
@@ -187,7 +190,7 @@ export function MobileDoctorApp() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen, customerDirOpen]);
+  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen, customerDirOpen, warrantyOpen]);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -299,6 +302,16 @@ export function MobileDoctorApp() {
                 <span>অ্যাপ ইনস্টল</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setWarrantyOpen(true)}
+              className="hidden md:inline-flex ledger-btn-secondary py-1.5 px-2 text-xs"
+              title="ওয়ারেন্টি ও সিল কোড ভেরিফায়ার"
+              id="header-warranty-btn"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0f766e]" />
+              <span className="hidden xl:inline">ওয়ারেন্টি</span>
+            </button>
             <button
               type="button"
               onClick={() => setCustomerDirOpen(true)}
@@ -565,6 +578,13 @@ export function MobileDoctorApp() {
       <CustomerDirectoryModal
         open={customerDirOpen}
         onClose={() => setCustomerDirOpen(false)}
+        onEditJob={handleEditJob}
+        onOpenReceipt={setReceiptJob}
+      />
+
+      <WarrantyLookupModal
+        open={warrantyOpen}
+        onClose={() => setWarrantyOpen(false)}
         onEditJob={handleEditJob}
         onOpenReceipt={setReceiptJob}
       />
