@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { X, AlertTriangle, Clock } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { X, AlertTriangle, Clock, History, ShieldAlert } from "lucide-react";
 import { JobInput, useLedger } from "@/context/LedgerContext";
 import { computeJobFinancials } from "@/lib/calculations";
+import { lookupCustomerHistory } from "@/lib/customerHistory";
 import { formatBDT, formatDateTime, toShopDateKey } from "@/lib/format";
 import {
   COMMON_PROBLEMS,
@@ -28,7 +29,8 @@ export function JobFormModal({
   onClose,
   onSaved,
 }: JobFormModalProps) {
-  const { settings, inventoryParts, createJob, updateJob, jobEvents } = useLedger();
+  const { jobs, settings, inventoryParts, createJob, updateJob, jobEvents } =
+    useLedger();
 
   const nextJobId = `MD-${settings.next_job_number || 1001}`;
 
@@ -53,7 +55,11 @@ export function JobFormModal({
       const fd = new FormData();
       fd.append("file", file);
       const res = await fetch("/api/uploads", { method: "POST", body: fd });
-      const data = (await res.json()) as { ok?: boolean; url?: string; error?: string };
+      const data = (await res.json()) as {
+        ok?: boolean;
+        url?: string;
+        error?: string;
+      };
       if (!res.ok || !data.url) {
         setPhotoError(data.error || "ছবি আপলোড ব্যর্থ হয়েছে");
       } else {
@@ -129,7 +135,24 @@ export function JobFormModal({
       setNotes("");
       setRecordPartsExpense(true);
     }
-  }, [open, editingJob, settings.next_job_number, settings.default_warranty_condition]);
+  }, [
+    open,
+    editingJob,
+    settings.next_job_number,
+    settings.default_warranty_condition,
+  ]);
+
+  const customerHistory = useMemo(
+    () =>
+      lookupCustomerHistory(
+        jobs,
+        customerPhone,
+        deviceModel,
+        imei,
+        editingJob?.id
+      ),
+    [jobs, customerPhone, deviceModel, imei, editingJob?.id]
+  );
 
   if (!open) return null;
 
@@ -160,7 +183,8 @@ export function JobFormModal({
       return;
     }
     // Mandatory seal_code on warranty jobs per AGENTS.md & PRD Section 4
-    const finalSeal = sealCode.trim() || (editingJob ? editingJob.id : nextJobId);
+    const finalSeal =
+      sealCode.trim() || (editingJob ? editingJob.id : nextJobId);
     if (warrantyDays > 0 && !finalSeal) {
       setError("ওয়ারেন্টি জবে Seal / Marker Code বাধ্যতামূলক।");
       return;
@@ -215,8 +239,13 @@ export function JobFormModal({
       <div className="w-full max-w-2xl bg-white border border-[#d1d5db] rounded-[6px] my-auto overflow-hidden">
         <div className="flex items-center justify-between border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-3">
           <div className="flex items-center gap-2">
-            <h2 id="job-modal-title" className="text-sm font-bold text-[#111827]">
-              {editingJob ? `জব এডিট — ${editingJob.id}` : "নতুন রিপেয়ার জব এন্ট্রি"}
+            <h2
+              id="job-modal-title"
+              className="text-sm font-bold text-[#111827]"
+            >
+              {editingJob
+                ? `জব এডিট — ${editingJob.id}`
+                : "নতুন রিপেয়ার জব এন্ট্রি"}
             </h2>
             <span className="font-mono text-xs border border-[#d1d5db] bg-white px-1.5 py-0.5 rounded-[4px] text-[#0f766e] font-semibold">
               {editingJob ? editingJob.id : nextJobId}
@@ -278,7 +307,9 @@ export function JobFormModal({
                 id="job-customer-type"
                 className="ledger-select w-full"
                 value={customerType}
-                onChange={(e) => setCustomerType(e.target.value as CustomerType)}
+                onChange={(e) =>
+                  setCustomerType(e.target.value as CustomerType)
+                }
               >
                 <option value="Retail">Retail (খুচরা)</option>
                 <option value="B2B">B2B (পার্টনার দোকান)</option>
@@ -323,6 +354,137 @@ export function JobFormModal({
               </datalist>
             </div>
           </div>
+
+          {/* Auto Customer History & Repeat-Device / Repeat-Warranty Detection */}
+          {customerHistory && (
+            <div
+              id="customer-history-panel"
+              className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3 space-y-2.5 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-bold text-[#0f766e]">
+                  <History className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    পুরোনো কাস্টমার: {customerHistory.latestCustomerName} (
+                    {customerHistory.totalJobs}টি আগের জব)
+                  </span>
+                </div>
+                {!editingJob &&
+                  (customerName.trim() !== customerHistory.latestCustomerName ||
+                    customerType !== customerHistory.latestCustomerType) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomerName(customerHistory.latestCustomerName);
+                        setCustomerType(customerHistory.latestCustomerType);
+                      }}
+                      className="text-[11px] font-semibold text-[#0f766e] border border-[#99f6e4] bg-[#f0fdfa] rounded-[4px] px-2 py-0.5 hover:bg-[#ccfbf1] cursor-pointer"
+                    >
+                      নাম ও ধরন অটো-ফিল
+                    </button>
+                  )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 text-[11px] num text-[#111827]">
+                <span>
+                  মোট বিল:{" "}
+                  <strong>{formatBDT(customerHistory.totalSpent)}</strong>
+                </span>
+                <span>
+                  মোট জমা:{" "}
+                  <strong className="text-[#15803d]">
+                    {formatBDT(customerHistory.totalPaid)}
+                  </strong>
+                </span>
+                <span>
+                  পূর্বের বাকি:{" "}
+                  <strong
+                    className={
+                      customerHistory.totalDue > 0
+                        ? "text-[#b45309]"
+                        : "text-[#15803d]"
+                    }
+                  >
+                    {formatBDT(customerHistory.totalDue)}
+                  </strong>
+                </span>
+              </div>
+
+              {customerHistory.repeatWarrantyAlerts.length > 0 && (
+                <div className="border border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] rounded-[4px] px-2.5 py-2 space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      রিপিট ওয়ারেন্টি সতর্কতা: এই ডিভাইসটির ওয়ারেন্টি এখনো চালু
+                      আছে!
+                    </span>
+                  </div>
+                  {customerHistory.repeatWarrantyAlerts.slice(0, 2).map((a) => (
+                    <div key={a.job.id} className="text-[11px] num">
+                      • <strong>{a.job.id}</strong> (Seal:{" "}
+                      {a.job.seal_code || a.job.id}) — {a.job.device_model} ·{" "}
+                      {a.job.problem} — আরও <strong>{a.remainingDays} দিন</strong>{" "}
+                      ওয়ারেন্টি বাকি
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {customerHistory.repeatWarrantyAlerts.length === 0 &&
+                customerHistory.activeWarranties.length > 0 && (
+                  <div className="border border-[#fde68a] bg-[#fffbeb] text-[#b45309] rounded-[4px] px-2.5 py-1.5 text-[11px]">
+                    এই কাস্টমারের {customerHistory.activeWarranties.length}টি
+                    আগের জবে সক্রিয় ওয়ারেন্টি চালু আছে (
+                    {customerHistory.activeWarranties
+                      .slice(0, 2)
+                      .map((a) => `${a.job.id}: ${a.job.device_model}`)
+                      .join(", ")}
+                    )।
+                  </div>
+                )}
+
+              {customerHistory.repeatWarrantyAlerts.length === 0 &&
+                customerHistory.repeatDeviceJobs.length > 0 && (
+                  <div className="border border-[#d1d5db] bg-white text-[#111827] rounded-[4px] px-2.5 py-1.5 text-[11px]">
+                    রিপিট ডিভাইস শনাক্ত: এই মডেল/IMEI আগে{" "}
+                    <strong className="num">
+                      {customerHistory.repeatDeviceJobs.length}বার
+                    </strong>{" "}
+                    রিপেয়ার করা হয়েছে (সর্বশেষ:{" "}
+                    {customerHistory.repeatDeviceJobs[0].problem})।
+                  </div>
+                )}
+
+              <div className="border-t border-[#e5e7eb] pt-2 space-y-1 max-h-28 overflow-y-auto ledger-scroll">
+                {customerHistory.matchedJobs.slice(0, 4).map((prev) => (
+                  <div
+                    key={prev.id}
+                    className="flex items-center justify-between gap-2 text-[11px] text-[#4b5563]"
+                  >
+                    <span className="truncate">
+                      <strong className="font-mono text-[#0f766e]">
+                        {prev.id}
+                      </strong>{" "}
+                      · {toShopDateKey(prev.created_at)} ·{" "}
+                      <span className="text-[#111827] font-medium">
+                        {prev.device_model}
+                      </span>{" "}
+                      ({prev.problem})
+                    </span>
+                    <span className="num shrink-0 font-semibold">
+                      {prev.due_amount > 0 ? (
+                        <span className="text-[#b45309]">
+                          বাকি {formatBDT(prev.due_amount)}
+                        </span>
+                      ) : (
+                        <span className="text-[#15803d]">{prev.status}</span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Anti-Dispute Warranty Verification Layer */}
           <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3 space-y-3">
@@ -427,7 +589,9 @@ export function JobFormModal({
                   </label>
                 </div>
                 {photoError && (
-                  <p className="text-[11px] text-[#b91c1c] mt-1">{photoError}</p>
+                  <p className="text-[11px] text-[#b91c1c] mt-1">
+                    {photoError}
+                  </p>
                 )}
               </div>
             </div>
@@ -445,7 +609,6 @@ export function JobFormModal({
               />
             </div>
           </div>
-
 
           {/* Optional Inventory Part Deduction (New Jobs) */}
           {!editingJob && inventoryParts.length > 0 && (
@@ -469,14 +632,17 @@ export function JobFormModal({
                       }
                     }}
                   >
-                    <option value="">-- স্টক থেকে কোনো পার্টস নির্বাচন করা হয়নি --</option>
+                    <option value="">
+                      -- স্টক থেকে কোনো পার্টস নির্বাচন করা হয়নি --
+                    </option>
                     {inventoryParts.map((p) => (
                       <option
                         key={p.id}
                         value={p.id}
                         disabled={p.qty_in_stock <= 0}
                       >
-                        {p.part_name} ({p.model_compatibility}) — স্টক: {p.qty_in_stock}টি · ৳{p.unit_buy_price}
+                        {p.part_name} ({p.model_compatibility}) — স্টক:{" "}
+                        {p.qty_in_stock}টি · ৳{p.unit_buy_price}
                       </option>
                     ))}
                   </select>
@@ -493,7 +659,9 @@ export function JobFormModal({
                     value={usedPartQty}
                     onChange={(e) => {
                       setUsedPartQty(e.target.value);
-                      const matched = inventoryParts.find((p) => p.id === usedPartId);
+                      const matched = inventoryParts.find(
+                        (p) => p.id === usedPartId
+                      );
                       if (matched) {
                         const qty = Math.max(1, Number(e.target.value) || 1);
                         setPartsCost(String(matched.unit_buy_price * qty));
@@ -578,7 +746,9 @@ export function JobFormModal({
                 বাকি (Due):{" "}
                 <strong
                   className={`num ${
-                    financials.due_amount > 0 ? "text-[#b45309]" : "text-[#15803d]"
+                    financials.due_amount > 0
+                      ? "text-[#b45309]"
+                      : "text-[#15803d]"
                   }`}
                 >
                   {formatBDT(financials.due_amount)}
@@ -588,7 +758,9 @@ export function JobFormModal({
                 নিট লাভ:{" "}
                 <strong
                   className={`num ${
-                    financials.net_profit >= 0 ? "text-[#15803d]" : "text-[#b91c1c]"
+                    financials.net_profit >= 0
+                      ? "text-[#15803d]"
+                      : "text-[#b91c1c]"
                   }`}
                 >
                   {formatBDT(financials.net_profit)}
