@@ -5,6 +5,7 @@ import {
   Award,
   BarChart3,
   Calendar,
+  FileSpreadsheet,
   Printer,
   ShieldAlert,
   Smartphone,
@@ -25,6 +26,7 @@ import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
 } from "@/lib/types";
+import { CashbookStatementModal } from "./CashbookStatementModal";
 
 interface AnalyticsViewProps {
   onOpenBalanceSheet: (period: AnalyticsPeriodFilter) => void;
@@ -43,6 +45,7 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
   );
   const [trendGranularity, setTrendGranularity] =
     useState<AnalyticsGranularity>("monthly");
+  const [statementOpen, setStatementOpen] = useState(false);
 
   const report = useMemo(
     () =>
@@ -107,6 +110,16 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
               ))}
             </select>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setStatementOpen(true)}
+            className="ledger-btn-secondary py-1.5 px-3 text-xs"
+            id="open-cashbook-statement-btn"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#0f766e]" />
+            ক্যাশবুক স্টেটমেন্ট
+          </button>
 
           <button
             type="button"
@@ -734,6 +747,11 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
           )}
         </section>
       </div>
+
+      <CashbookStatementModal
+        open={statementOpen}
+        onClose={() => setStatementOpen(false)}
+      />
     </div>
   );
 }
