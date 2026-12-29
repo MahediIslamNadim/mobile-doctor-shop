@@ -1,18 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   BarChart3,
   BookOpenCheck,
   Database,
+  Keyboard,
   LayoutDashboard,
   Lock,
   Package,
   PieChart,
   Plus,
+  RefreshCw,
+  Search,
   ShieldCheck,
   Store,
   Wallet,
+  WifiOff,
   X,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
@@ -20,6 +24,7 @@ import { AnalyticsPeriodFilter } from "@/lib/analytics";
 import { B2BPartnerSummary, computeB2BLedger } from "@/lib/b2b";
 import { todayDateKey } from "@/lib/format";
 import { isLowStock } from "@/lib/inventory";
+import { resolveShortcutAction } from "@/lib/shortcuts";
 import { ActiveTab, JobStatus, RepairJob } from "@/lib/types";
 import { AnalyticsView } from "./AnalyticsView";
 import { B2BLedgerView } from "./B2BLedgerView";
@@ -32,6 +37,7 @@ import { DuePaymentModal } from "./DuePaymentModal";
 import { InventoryView } from "./InventoryView";
 import { JobFormModal } from "./JobFormModal";
 import { OwnerGate } from "./OwnerGate";
+import { QuickSearchModal, ShortcutHelpModal } from "./QuickSearchModal";
 import { ReceiptModal } from "./ReceiptModal";
 import { RepairRegisterView } from "./RepairRegisterView";
 import { SettingsBackupView } from "./SettingsBackupView";
@@ -44,6 +50,9 @@ export function MobileDoctorApp() {
     authStatus,
     previewLocked,
     signOutOwner,
+    isOnline,
+    pendingOfflineSync,
+    retrySyncNow,
     jobs,
     inventoryParts,
     settings,
@@ -67,6 +76,59 @@ export function MobileDoctorApp() {
   } | null>(null);
   const [balanceSheetPeriod, setBalanceSheetPeriod] =
     useState<AnalyticsPeriodFilter | null>(null);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+
+  // Global power-user keyboard shortcuts
+  useEffect(() => {
+    if (!hydrated || authStatus !== "authenticated" || previewLocked) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase() || "";
+      const isEditable =
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        Boolean(target?.isContentEditable);
+
+      const action = resolveShortcutAction({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        isEditable,
+      });
+
+      if (!action) return;
+
+      if (action.type === "open_quick_search") {
+        e.preventDefault();
+        setShortcutHelpOpen(false);
+        setQuickSearchOpen(true);
+      } else if (action.type === "open_new_job") {
+        e.preventDefault();
+        setQuickSearchOpen(false);
+        setShortcutHelpOpen(false);
+        setEditingJob(null);
+        setJobModalOpen(true);
+      } else if (action.type === "toggle_help") {
+        e.preventDefault();
+        setQuickSearchOpen(false);
+        setShortcutHelpOpen((prev) => !prev);
+      } else if (action.type === "close_overlay") {
+        if (quickSearchOpen) setQuickSearchOpen(false);
+        if (shortcutHelpOpen) setShortcutHelpOpen(false);
+      } else if (action.type === "switch_tab") {
+        e.preventDefault();
+        if (action.tab === "jobs") setRegisterStatusFilter("ALL");
+        setActiveTab(action.tab);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen]);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -165,8 +227,30 @@ export function MobileDoctorApp() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden md:inline-block num text-xs text-[#4b5563] border border-[#e5e7eb] bg-[#f9fafb] rounded-[4px] px-2 py-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setQuickSearchOpen(true)}
+              className="ledger-btn-secondary py-1.5 px-2 text-xs"
+              title="কুইক সার্চ (Ctrl+K বা /)"
+              id="header-quick-search-btn"
+            >
+              <Search className="w-3.5 h-3.5 text-[#4b5563]" />
+              <span className="hidden lg:inline">খুঁজুন</span>
+              <span className="hidden md:inline font-mono text-[10px] text-[#6b7280] border border-[#d1d5db] rounded-[3px] px-1">
+                Ctrl+K
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShortcutHelpOpen(true)}
+              className="hidden sm:inline-flex ledger-btn-secondary p-1.5"
+              title="কিবোর্ড শর্টকাট (?)"
+              aria-label="কিবোর্ড শর্টকাট"
+            >
+              <Keyboard className="w-3.5 h-3.5 text-[#4b5563]" />
+            </button>
+            <span className="hidden xl:inline-block num text-xs text-[#4b5563] border border-[#e5e7eb] bg-[#f9fafb] rounded-[4px] px-2 py-1">
               {todayDateKey()}
             </span>
             <button
@@ -174,6 +258,7 @@ export function MobileDoctorApp() {
               onClick={handleOpenNewJob}
               className="ledger-btn-primary py-1.5 px-2.5 sm:px-3 text-xs"
               id="header-new-job-btn"
+              title="নতুন জব (N)"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>নতুন জব</span>
@@ -237,7 +322,38 @@ export function MobileDoctorApp() {
       </header>
 
       {/* Main Content Workbench */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 no-print">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 no-print space-y-3">
+        {/* Offline & Pending Auto-Sync Resilience Banner */}
+        {(!isOnline || pendingOfflineSync) && (
+          <div
+            role="alert"
+            className={`border rounded-[4px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+              !isOnline
+                ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
+                : "border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e]"
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              <WifiOff className="w-4 h-4 shrink-0" />
+              <span>
+                {!isOnline
+                  ? "আপনি এখন অফলাইনে আছেন — সব পরিবর্তন লোকালি সেভ হচ্ছে; নেট ফিরে এলে সার্ভারে অটো-সিঙ্ক হবে।"
+                  : "অফলাইনে করা পরিবর্তন সার্ভারে সিঙ্ক হওয়ার অপেক্ষায় আছে।"}
+              </span>
+            </div>
+            {isOnline && pendingOfflineSync && (
+              <button
+                type="button"
+                onClick={() => void retrySyncNow()}
+                className="inline-flex items-center gap-1 rounded-[4px] border border-[#0f766e] bg-white px-2.5 py-1 text-[11px] font-bold text-[#0f766e] hover:bg-[#f0fdfa] cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                এখনই সিঙ্ক করুন
+              </button>
+            )}
+          </div>
+        )}
+
         {activeTab === "dashboard" && (
           <DashboardView
             onNavigate={handleNavigate}
@@ -297,7 +413,9 @@ export function MobileDoctorApp() {
           </span>
           <span className="num">
             {authMode === "vps-server"
-              ? "Ubuntu VPS সার্ভার ডেটাবেজ সক্রিয়"
+              ? isOnline
+                ? "Ubuntu VPS সার্ভার ডেটাবেজ সক্রিয় · শর্টকাট: ? / Ctrl+K"
+                : "অফলাইন মোড (নেট ফিরলে অটো-সিঙ্ক)"
               : "লোকাল ব্রাউজার স্টোরেজ সক্রিয় (ব্যাকআপ নিতে ভুলবেন না)"}
           </span>
         </div>
@@ -326,6 +444,19 @@ export function MobileDoctorApp() {
       <BalanceSheetModal
         period={balanceSheetPeriod}
         onClose={() => setBalanceSheetPeriod(null)}
+      />
+
+      <QuickSearchModal
+        open={quickSearchOpen}
+        onClose={() => setQuickSearchOpen(false)}
+        onSelectJob={handleEditJob}
+        onOpenReceipt={setReceiptJob}
+        onNavigateTab={handleNavigate}
+      />
+
+      <ShortcutHelpModal
+        open={shortcutHelpOpen}
+        onClose={() => setShortcutHelpOpen(false)}
       />
 
       {/* Crisp Flat Toast Notification */}

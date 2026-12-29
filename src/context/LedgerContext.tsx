@@ -31,6 +31,7 @@ import {
 import { computeWarrantyExpiresAt } from "@/lib/warranty";
 
 const STORAGE_KEY = "mobile_doctor_ledger_v1";
+const PENDING_SYNC_KEY = "mobile_doctor_pending_sync_v1";
 
 export type AuthMode = "vps-server" | "local-preview";
 export type AuthStatus =
@@ -105,6 +106,9 @@ interface LedgerContextValue {
   passwordConfigured: boolean;
   signOutOwner: () => Promise<void>;
   syncStatus: "local" | "synced" | "syncing" | "error";
+  isOnline: boolean;
+  pendingOfflineSync: boolean;
+  retrySyncNow: () => Promise<boolean>;
   toast: { message: string; kind: "success" | "error" | "info" } | null;
   dismissToast: () => void;
   showToast: (message: string, kind?: "success" | "error" | "info") => void;
@@ -187,6 +191,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<
     "local" | "synced" | "syncing" | "error"
   >("syncing");
+  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [pendingOfflineSync, setPendingOfflineSync] = useState<boolean>(false);
   const [toast, setToast] = useState<{
     message: string;
     kind: "success" | "error" | "info";
@@ -258,11 +264,29 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const persistState = useCallback(async (next: StoredState) => {
+  const markPendingSync = useCallback((pending: boolean) => {
+    setPendingOfflineSync(pending);
+    try {
+      if (pending) {
+        window.localStorage.setItem(PENDING_SYNC_KEY, "1");
+      } else {
+        window.localStorage.removeItem(PENDING_SYNC_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const persistState = useCallback(async (next: StoredState): Promise<boolean> => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
       // ignore local cache errors
+    }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      markPendingSync(true);
+      setSyncStatus("error");
+      return false;
     }
     setSyncStatus("syncing");
     try {
@@ -274,14 +298,71 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       if (res.status === 401) {
         setAuthStatus("signed_out");
         setSyncStatus("error");
-        return;
+        return false;
       }
       if (!res.ok) throw new Error("Save failed");
+      markPendingSync(false);
       setSyncStatus("synced");
+      return true;
     } catch {
+      markPendingSync(true);
       setSyncStatus("error");
+      return false;
     }
-  }, []);
+  }, [markPendingSync]);
+
+  const retrySyncNow = useCallback(async (): Promise<boolean> => {
+    const ok = await persistState(stateRef.current);
+    if (ok) {
+      showToast("অফলাইন পরিবর্তন সফলভাবে সার্ভারে সিঙ্ক হয়েছে");
+    } else {
+      showToast("সার্ভারে সিঙ্ক করা যায়নি — ইন্টারনেট যাচাই করুন", "error");
+    }
+    return ok;
+  }, [persistState, showToast]);
+
+  // Monitor browser online/offline transitions & auto-sync pending offline edits
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOnline(navigator.onLine);
+    try {
+      if (window.localStorage.getItem(PENDING_SYNC_KEY) === "1") {
+        setPendingOfflineSync(true);
+      }
+    } catch {
+      // ignore
+    }
+
+    const handleOffline = () => {
+      setIsOnline(false);
+      showToast("অফলাইন মোড সক্রিয় — কাজ লোকালি সেভ হবে", "info");
+    };
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      const hasPending = (() => {
+        try {
+          return window.localStorage.getItem(PENDING_SYNC_KEY) === "1";
+        } catch {
+          return false;
+        }
+      })();
+      if (hasPending) {
+        void persistState(stateRef.current).then((ok) => {
+          if (ok) {
+            showToast("ইন্টারনেট ফিরে এসেছে — অফলাইন পরিবর্তন সার্ভারে অটো-সিঙ্ক হয়েছে");
+          }
+        });
+      }
+    };
+
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [persistState, showToast]);
 
   // Check VPS session on mount
   useEffect(() => {
@@ -1052,6 +1133,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       passwordConfigured,
       signOutOwner,
       syncStatus,
+      isOnline,
+      pendingOfflineSync,
+      retrySyncNow,
       toast,
       dismissToast,
       showToast,
@@ -1086,6 +1170,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       signInWithPassword,
       signOutOwner,
       syncStatus,
+      isOnline,
+      pendingOfflineSync,
+      retrySyncNow,
       toast,
       dismissToast,
       showToast,

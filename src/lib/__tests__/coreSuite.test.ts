@@ -55,7 +55,7 @@ describe("Core Calculations Suite", () => {
     expect(fin.net_profit).toBe(1900);
 
     const settings = createDefaultSettings();
-    expect(isBudgetRulesValid(settings.rules)).toBe(true);
+    expect(isBudgetRulesValid(settings.rules).valid).toBe(true);
 
     const jobs: RepairJob[] = [
       sampleJob({ id: "MD-1", status: "Delivered", service_charge: 3000, parts_cost: 1000, paid_amount: 3000 }),
