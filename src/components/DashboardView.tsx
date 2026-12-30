@@ -45,6 +45,7 @@ import {
 import { evaluateWarranty } from "@/lib/warranty";
 import { CustomerTypeBadge, JobStatusBadge, WarrantyBadge } from "./StatusBadge";
 import { computeBenchMonitorReport } from "@/lib/benchMonitor";
+import { computeMicroscopeAndRunwayForecast } from "@/lib/microscopeForecast";
 import {
   computeMonthlyGoalProgress,
   DEFAULT_MONTHLY_GOAL_CONFIG,
@@ -97,6 +98,11 @@ export function DashboardView({
   const kpis = computeDashboardKPIs(jobs, transactions);
   const buckets = computeBudgetBuckets(transactions, settings.rules);
   const fund = computeMicroscopeFund(transactions, settings);
+  const microscopeForecast = computeMicroscopeAndRunwayForecast(
+    transactions,
+    settings,
+    todayDateKey()
+  );
   const cashflow = computeCategoryCashflow(transactions);
   const statusBreakdown = computeJobStatusBreakdown(jobs);
 
@@ -733,11 +739,51 @@ export function DashboardView({
               </div>
             </div>
 
-            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] px-3 py-2 text-xs flex items-center justify-between">
-              <span className="text-[#4b5563]">লক্ষ্যে পৌঁছাতে বাকি:</span>
-              <span className="num font-bold text-[#111827]">
-                {formatBDT(fund.remainingToGoal)}
-              </span>
+            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] px-3 py-2 text-xs space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[#4b5563]">লক্ষ্যে পৌঁছাতে বাকি:</span>
+                <span className="num font-bold text-[#111827]">
+                  {formatBDT(fund.remainingToGoal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] border-t border-[#e5e7eb] pt-1.5">
+                <span className="text-[#4b5563]">৩০ দিনের সঞ্চয় গতি:</span>
+                <span
+                  className={`num font-semibold ${
+                    microscopeForecast.dailyToolsPace > 0
+                      ? "text-[#15803d]"
+                      : "text-[#b45309]"
+                  }`}
+                >
+                  {formatBDT(microscopeForecast.dailyToolsPace)} / দিন
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[#4b5563]">সম্ভাব্য লক্ষ্য অর্জন:</span>
+                <span className="num font-semibold text-[#0f766e]">
+                  {microscopeForecast.isGoalReached
+                    ? "লক্ষ্য অর্জিত!"
+                    : microscopeForecast.estimatedDaysToGoal !== null
+                    ? `~${microscopeForecast.estimatedDaysToGoal} দিন (${microscopeForecast.projectedGoalDate})`
+                    : "গতি বাড়াতে হবে"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] border-t border-[#e5e7eb] pt-1.5">
+                <span className="text-[#4b5563]">ক্যাশ রানওয়ে (৩০ দিন গড়):</span>
+                <span
+                  className={`num font-bold px-1.5 py-0.5 rounded-[4px] border text-[10px] ${
+                    microscopeForecast.runwayHealth === "healthy"
+                      ? "bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]"
+                      : microscopeForecast.runwayHealth === "caution"
+                      ? "bg-[#fffbeb] text-[#b45309] border-[#fde68a]"
+                      : "bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]"
+                  }`}
+                >
+                  {microscopeForecast.runwayDays === null
+                    ? "পর্যাপ্ত ক্যাশ"
+                    : `~${microscopeForecast.runwayDays} দিন`}
+                </span>
+              </div>
             </div>
           </div>
         </section>
