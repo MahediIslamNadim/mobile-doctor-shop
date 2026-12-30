@@ -6,6 +6,7 @@ import {
   BellRing,
   BookOpenCheck,
   Calculator,
+  ClipboardCheck,
   Database,
   Download,
   Keyboard,
@@ -40,6 +41,7 @@ import { CashbookView } from "./CashbookView";
 import { CustomerDirectoryModal } from "./CustomerDirectoryModal";
 import { WarrantyLookupModal } from "./WarrantyLookupModal";
 import { FollowUpQueueModal } from "./FollowUpQueueModal";
+import { QcChecklistModal } from "./QcChecklistModal";
 import { DailyClosingModal } from "./DailyClosingModal";
 import { DashboardView } from "./DashboardView";
 import { DuePaymentModal } from "./DuePaymentModal";
@@ -98,6 +100,7 @@ export function MobileDoctorApp() {
   const [customerDirOpen, setCustomerDirOpen] = useState(false);
   const [warrantyOpen, setWarrantyOpen] = useState(false);
   const [followUpOpen, setFollowUpOpen] = useState(false);
+  const [qcModalOpen, setQcModalOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   // Register PWA manifest link, offline Service Worker, and install prompt
@@ -186,6 +189,7 @@ export function MobileDoctorApp() {
         if (customerDirOpen) setCustomerDirOpen(false);
         if (warrantyOpen) setWarrantyOpen(false);
         if (followUpOpen) setFollowUpOpen(false);
+        if (qcModalOpen) setQcModalOpen(false);
       } else if (action.type === "switch_tab") {
         e.preventDefault();
         if (action.tab === "jobs") setRegisterStatusFilter("ALL");
@@ -195,7 +199,7 @@ export function MobileDoctorApp() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen, customerDirOpen, warrantyOpen, followUpOpen]);
+  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen, customerDirOpen, warrantyOpen, followUpOpen, qcModalOpen]);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -312,6 +316,16 @@ export function MobileDoctorApp() {
                 <span>অ্যাপ ইনস্টল</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setQcModalOpen(true)}
+              className="hidden sm:inline-flex ledger-btn-secondary py-1.5 px-2 text-xs"
+              title="ডিভাইস ইনটেক ও ডেলিভারি QC ইন্সপেকশন চেকলিস্ট"
+              id="header-qc-btn"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 text-[#0f766e]" />
+              <span className="hidden xl:inline">QC চেক</span>
+            </button>
             <button
               type="button"
               onClick={() => setFollowUpOpen(true)}
@@ -619,6 +633,11 @@ export function MobileDoctorApp() {
         onClose={() => setFollowUpOpen(false)}
         onEditJob={handleEditJob}
         onOpenReceipt={setReceiptJob}
+      />
+
+      <QcChecklistModal
+        open={qcModalOpen}
+        onClose={() => setQcModalOpen(false)}
       />
 
       {/* Crisp Flat Toast Notification */}
