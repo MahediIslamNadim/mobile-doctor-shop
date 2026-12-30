@@ -5,6 +5,7 @@ import {
   Activity,
   AlertTriangle,
   Archive,
+  Building2,
   ClipboardCheck,
   Download,
   Coins,
@@ -31,6 +32,7 @@ import { computeInventoryValuation } from "@/lib/inventoryValuation";
 import { computePartsVelocityReport } from "@/lib/partsVelocity";
 import { RestockOrderModal } from "./RestockOrderModal";
 import { InventoryAuditModal } from "./InventoryAuditModal";
+import { SupplierDirectoryModal } from "./SupplierDirectoryModal";
 import {
   InventoryPart,
   PART_CATEGORIES,
@@ -54,6 +56,7 @@ export function InventoryView() {
   const [onlyLowStock, setOnlyLowStock] = useState(false);
   const [restockModalOpen, setRestockModalOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [suppliersModalOpen, setSuppliersModalOpen] = useState(false);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -249,6 +252,16 @@ export function InventoryView() {
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSuppliersModalOpen(true)}
+              className="ledger-btn-secondary text-xs py-1.5"
+              id="inventory-suppliers-btn"
+              title="হোলসেল পার্টস সাপ্লায়ার ডিরেক্টরি ও WhatsApp রিস্টক অর্ডার"
+            >
+              <Building2 className="w-3.5 h-3.5 text-[#0f766e]" />
+              সাপ্লায়ার তালিকা
+            </button>
             <button
               type="button"
               onClick={() => setAuditModalOpen(true)}
@@ -896,6 +909,10 @@ export function InventoryView() {
       <InventoryAuditModal
         open={auditModalOpen}
         onClose={() => setAuditModalOpen(false)}
+      />
+      <SupplierDirectoryModal
+        open={suppliersModalOpen}
+        onClose={() => setSuppliersModalOpen(false)}
       />
     </div>
   );
