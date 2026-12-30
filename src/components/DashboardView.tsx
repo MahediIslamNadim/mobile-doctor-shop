@@ -15,6 +15,7 @@ import {
   Package,
   Plus,
   ReceiptText,
+  Tag,
   Target,
   Wrench,
   X,
@@ -55,6 +56,7 @@ import {
 } from "@/lib/monthlyGoal";
 import { DueAgingModal } from "./DueAgingModal";
 import { BenchMonitorModal } from "./BenchMonitorModal";
+import { ServiceRateCardModal } from "./ServiceRateCardModal";
 
 interface DashboardViewProps {
   onNavigate: (tab: ActiveTab, statusFilter?: JobStatus | "ALL") => void;
@@ -76,6 +78,7 @@ export function DashboardView({
   const [queueTab, setQueueTab] = useState<"ready" | "due">("ready");
   const [dueAgingOpen, setDueAgingOpen] = useState(false);
   const [benchOpen, setBenchOpen] = useState(false);
+  const [rateCardOpen, setRateCardOpen] = useState(false);
   const [goalConfig, setGoalConfig] = useState<MonthlyGoalConfig>(
     DEFAULT_MONTHLY_GOAL_CONFIG
   );
@@ -298,6 +301,16 @@ export function DashboardView({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRateCardOpen(true)}
+              className="ledger-btn-secondary py-1 px-2.5 text-xs"
+              id="dashboard-rate-card-btn"
+              title="প্রিন্টেবল রিটেইল ও B2B সার্ভিস রেট কার্ড"
+            >
+              <Tag className="w-3.5 h-3.5 text-[#0f766e]" />
+              রেট কার্ড
+            </button>
             <button
               type="button"
               onClick={() => setBenchOpen(true)}
@@ -1086,6 +1099,11 @@ export function DashboardView({
         open={benchOpen}
         onClose={() => setBenchOpen(false)}
         onEditJob={onEditJob}
+      />
+
+      <ServiceRateCardModal
+        open={rateCardOpen}
+        onClose={() => setRateCardOpen(false)}
       />
     </div>
   );
