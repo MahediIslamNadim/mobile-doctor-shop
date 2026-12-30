@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardCheck,
   Database,
   Download,
   HardDrive,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/backup";
 import { todayDateKey } from "@/lib/format";
 import { WHATSAPP_TEMPLATE_PLACEHOLDERS } from "@/lib/receiptTemplates";
+import { runDataHealthAudit } from "@/lib/dataHealthAudit";
 import {
   DEFAULT_WHATSAPP_RECEIPT_TEMPLATE,
   LedgerBackupPayload,
@@ -88,6 +90,22 @@ export function SettingsBackupView() {
 
   const [pendingRestore, setPendingRestore] =
     useState<LedgerBackupPayload | null>(null);
+  const [auditSeverityFilter, setAuditSeverityFilter] = useState<
+    "all" | "critical" | "warning" | "info"
+  >("all");
+
+  const dataHealthReport = useMemo(
+    () => runDataHealthAudit(jobs, transactions, inventoryParts),
+    [jobs, transactions, inventoryParts]
+  );
+
+  const filteredHealthIssues = useMemo(
+    () =>
+      auditSeverityFilter === "all"
+        ? dataHealthReport.issues
+        : dataHealthReport.issues.filter((i) => i.severity === auditSeverityFilter),
+    [dataHealthReport.issues, auditSeverityFilter]
+  );
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -905,6 +923,138 @@ export function SettingsBackupView() {
                 </table>
               </div>
             )}
+          </div>
+        )}
+      </section>
+
+      {/* Ledger Data Integrity & Bookkeeping Health Auditor */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+              <ClipboardCheck className="w-3.5 h-3.5 text-[#0f766e]" />
+              লেজার ডেটা ইন্টিগ্রিটি ও বুককিপিং হেলথ অডিট (Data Health Check)
+            </h2>
+            <p className="text-[11px] text-[#4b5563] mt-0.5 num">
+              মোট {dataHealthReport.totalCheckedRecords}টি রেকর্ড স্ক্যান করা হয়েছে (জব, ক্যাশবুক ও ইনভেন্টরি)
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span
+              className={`px-2 py-0.5 rounded-[4px] font-bold border num ${
+                dataHealthReport.grade === "EXCELLENT"
+                  ? "bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]"
+                  : dataHealthReport.grade === "GOOD"
+                  ? "bg-[#fffbeb] text-[#b45309] border-[#fde68a]"
+                  : "bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]"
+              }`}
+            >
+              হেলথ স্কোর: {dataHealthReport.score}/100
+            </span>
+          </div>
+        </div>
+
+        {/* Summary Filter Strip */}
+        <div className="px-4 py-2.5 border-b border-[#e5e7eb] bg-white flex flex-wrap items-center gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setAuditSeverityFilter("all")}
+            className={`px-2 py-0.5 rounded-[4px] border font-semibold cursor-pointer num ${
+              auditSeverityFilter === "all"
+                ? "bg-[#0f766e] text-white border-[#0f766e]"
+                : "bg-[#f9fafb] text-[#374151] border-[#d1d5db] hover:bg-[#f3f4f6]"
+            }`}
+          >
+            সব ({dataHealthReport.issues.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuditSeverityFilter("critical")}
+            className={`px-2 py-0.5 rounded-[4px] border font-semibold cursor-pointer num ${
+              auditSeverityFilter === "critical"
+                ? "bg-[#b91c1c] text-white border-[#b91c1c]"
+                : "bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]"
+            }`}
+          >
+            জরুরি ({dataHealthReport.criticalCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuditSeverityFilter("warning")}
+            className={`px-2 py-0.5 rounded-[4px] border font-semibold cursor-pointer num ${
+              auditSeverityFilter === "warning"
+                ? "bg-[#b45309] text-white border-[#b45309]"
+                : "bg-[#fffbeb] text-[#b45309] border-[#fde68a]"
+            }`}
+          >
+            সতর্কতা ({dataHealthReport.warningCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuditSeverityFilter("info")}
+            className={`px-2 py-0.5 rounded-[4px] border font-semibold cursor-pointer num ${
+              auditSeverityFilter === "info"
+                ? "bg-[#374151] text-white border-[#374151]"
+                : "bg-[#f3f4f6] text-[#4b5563] border-[#d1d5db]"
+            }`}
+          >
+            তথ্য ({dataHealthReport.infoCount})
+          </button>
+        </div>
+
+        {filteredHealthIssues.length === 0 ? (
+          <div className="px-4 py-5 text-xs text-[#15803d] flex items-center gap-2 font-medium">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>
+              {dataHealthReport.issues.length === 0
+                ? "দারুণ! আপনার জব, ক্যাশবুক ও ইনভেন্টরি ডেটায় কোনো অসামঞ্জস্য পাওয়া যায়নি।"
+                : "এই ফিল্টারে কোনো সমস্যা নেই।"}
+            </span>
+          </div>
+        ) : (
+          <div className="overflow-x-auto ledger-scroll">
+            <table className="w-full text-xs text-left border-collapse min-w-[640px]">
+              <thead>
+                <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
+                  <th className="px-3 py-2 font-semibold">গুরুত্ব</th>
+                  <th className="px-3 py-2 font-semibold">রেকর্ড</th>
+                  <th className="px-3 py-2 font-semibold">সমস্যা</th>
+                  <th className="px-3 py-2 font-semibold">বিস্তারিত</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e7eb]">
+                {filteredHealthIssues.slice(0, 20).map((issue) => (
+                  <tr key={issue.id} className="hover:bg-[#f9fafb]">
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <span
+                        className={`inline-block rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold ${
+                          issue.severity === "critical"
+                            ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                            : issue.severity === "warning"
+                            ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
+                            : "border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]"
+                        }`}
+                      >
+                        {issue.severity === "critical"
+                          ? "জরুরি"
+                          : issue.severity === "warning"
+                          ? "সতর্কতা"
+                          : "তথ্য"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 font-mono font-semibold text-[#0f766e] whitespace-nowrap">
+                      {issue.recordId}
+                    </td>
+                    <td className="px-3 py-2 font-semibold text-[#111827] whitespace-nowrap">
+                      {issue.titleBn}
+                    </td>
+                    <td className="px-3 py-2 text-[#4b5563]">
+                      {issue.detailBn}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
