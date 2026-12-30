@@ -10,6 +10,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Kanban,
   Pencil,
   MessageCircle,
   Microscope,
@@ -57,6 +58,7 @@ import {
 } from "@/lib/monthlyGoal";
 import { DueAgingModal } from "./DueAgingModal";
 import { BenchMonitorModal } from "./BenchMonitorModal";
+import { BenchBoardModal } from "./BenchBoardModal";
 import { ServiceRateCardModal } from "./ServiceRateCardModal";
 import { CashDrawerModal } from "./CashDrawerModal";
 import { RecurringBillsModal } from "./RecurringBillsModal";
@@ -87,6 +89,7 @@ export function DashboardView({
   const [queueTab, setQueueTab] = useState<"ready" | "due">("ready");
   const [dueAgingOpen, setDueAgingOpen] = useState(false);
   const [benchOpen, setBenchOpen] = useState(false);
+  const [benchBoardOpen, setBenchBoardOpen] = useState(false);
   const [rateCardOpen, setRateCardOpen] = useState(false);
   const [cashDrawerOpen, setCashDrawerOpen] = useState(false);
   const [recurringBillsOpen, setRecurringBillsOpen] = useState(false);
@@ -104,6 +107,7 @@ export function DashboardView({
     String(DEFAULT_MONTHLY_GOAL_CONFIG.profitTarget)
   );
   const { jobs, transactions, inventoryParts, settings } = useLedger();
+  const activeBenchCount = jobs.filter((j) => j.status === "Pending" || j.status === "Working" || j.status === "Ready").length;
 
   useEffect(() => {
     const loaded = loadMonthlyGoalConfig();
@@ -322,6 +326,21 @@ export function DashboardView({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setBenchBoardOpen(true)}
+              className="ledger-btn-secondary py-1 px-2.5 text-xs"
+              id="dashboard-bench-board-btn"
+              title="ওয়ার্কশপ বেঞ্চ ক্যানবান স্ট্যাটাস বোর্ড (Pending → Working → Ready → Delivered)"
+            >
+              <Kanban className="w-3.5 h-3.5 text-[#0f766e]" />
+              বেঞ্চ বোর্ড
+              {activeBenchCount > 0 && (
+                <span className="num rounded-[3px] bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] px-1 text-[10px] font-bold">
+                  {activeBenchCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setRecurringBillsOpen(true)}
@@ -1149,6 +1168,13 @@ export function DashboardView({
         open={benchOpen}
         onClose={() => setBenchOpen(false)}
         onEditJob={onEditJob}
+      />
+
+      <BenchBoardModal
+        open={benchBoardOpen}
+        onClose={() => setBenchBoardOpen(false)}
+        onEditJob={onEditJob}
+        onOpenReceipt={onOpenReceipt}
       />
 
       <ServiceRateCardModal
