@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import {
   BarChart3,
+  BellRing,
   BookOpenCheck,
   Calculator,
   Database,
@@ -25,6 +26,7 @@ import {
 import { useLedger } from "@/context/LedgerContext";
 import { AnalyticsPeriodFilter } from "@/lib/analytics";
 import { B2BPartnerSummary, computeB2BLedger } from "@/lib/b2b";
+import { computeFollowUpQueue } from "@/lib/followUpQueue";
 import { todayDateKey } from "@/lib/format";
 import { isLowStock } from "@/lib/inventory";
 import { resolveShortcutAction } from "@/lib/shortcuts";
@@ -37,6 +39,7 @@ import { BudgetFundView } from "./BudgetFundView";
 import { CashbookView } from "./CashbookView";
 import { CustomerDirectoryModal } from "./CustomerDirectoryModal";
 import { WarrantyLookupModal } from "./WarrantyLookupModal";
+import { FollowUpQueueModal } from "./FollowUpQueueModal";
 import { DailyClosingModal } from "./DailyClosingModal";
 import { DashboardView } from "./DashboardView";
 import { DuePaymentModal } from "./DuePaymentModal";
@@ -94,6 +97,7 @@ export function MobileDoctorApp() {
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [customerDirOpen, setCustomerDirOpen] = useState(false);
   const [warrantyOpen, setWarrantyOpen] = useState(false);
+  const [followUpOpen, setFollowUpOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   // Register PWA manifest link, offline Service Worker, and install prompt
@@ -181,6 +185,7 @@ export function MobileDoctorApp() {
         if (quoteOpen) setQuoteOpen(false);
         if (customerDirOpen) setCustomerDirOpen(false);
         if (warrantyOpen) setWarrantyOpen(false);
+        if (followUpOpen) setFollowUpOpen(false);
       } else if (action.type === "switch_tab") {
         e.preventDefault();
         if (action.tab === "jobs") setRegisterStatusFilter("ALL");
@@ -190,7 +195,7 @@ export function MobileDoctorApp() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen, customerDirOpen, warrantyOpen]);
+  }, [hydrated, authStatus, previewLocked, quickSearchOpen, shortcutHelpOpen, dailyClosingOpen, quoteOpen, customerDirOpen, warrantyOpen, followUpOpen]);
 
   if (!hydrated || authStatus === "loading") {
     return (
@@ -215,6 +220,11 @@ export function MobileDoctorApp() {
   ).length;
   const lowStockCount = inventoryParts.filter(isLowStock).length;
   const b2bPartnersWithDue = computeB2BLedger(jobs).partnersWithDue;
+  const followUpCount = computeFollowUpQueue(jobs, {
+    shop_name: settings.shop_name,
+    shop_location: settings.shop_location,
+    shop_phone: settings.shop_phone,
+  }).totalCount;
 
   const tabs: Array<{
     id: ActiveTab;
@@ -302,6 +312,21 @@ export function MobileDoctorApp() {
                 <span>অ্যাপ ইনস্টল</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setFollowUpOpen(true)}
+              className="hidden sm:inline-flex ledger-btn-secondary py-1.5 px-2 text-xs relative"
+              title="কাস্টমার পিকআপ, অদাবীকৃত ডিভাইস ও ওয়ারেন্টি ফলো-আপ কিউ"
+              id="header-followup-btn"
+            >
+              <BellRing className="w-3.5 h-3.5 text-[#0f766e]" />
+              <span className="hidden xl:inline">ফলো-আপ</span>
+              {followUpCount > 0 && (
+                <span className="num ml-0.5 rounded-[3px] bg-[#0f766e] text-white px-1 py-0.2 text-[10px] font-bold leading-tight">
+                  {followUpCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setWarrantyOpen(true)}
@@ -585,6 +610,13 @@ export function MobileDoctorApp() {
       <WarrantyLookupModal
         open={warrantyOpen}
         onClose={() => setWarrantyOpen(false)}
+        onEditJob={handleEditJob}
+        onOpenReceipt={setReceiptJob}
+      />
+
+      <FollowUpQueueModal
+        open={followUpOpen}
+        onClose={() => setFollowUpOpen(false)}
         onEditJob={handleEditJob}
         onOpenReceipt={setReceiptJob}
       />
