@@ -2,7 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
+  Archive,
   Download,
   Coins,
   Edit3,
@@ -25,6 +27,7 @@ import {
   isOutOfStock,
 } from "@/lib/inventory";
 import { computeInventoryValuation } from "@/lib/inventoryValuation";
+import { computePartsVelocityReport } from "@/lib/partsVelocity";
 import { RestockOrderModal } from "./RestockOrderModal";
 import {
   InventoryPart,
@@ -35,6 +38,7 @@ import {
 
 export function InventoryView() {
   const {
+    jobs,
     inventoryParts,
     createInventoryPart,
     updateInventoryPart,
@@ -68,6 +72,10 @@ export function InventoryView() {
   const valuation = useMemo(
     () => computeInventoryValuation(inventoryParts, 6),
     [inventoryParts]
+  );
+  const velocity = useMemo(
+    () => computePartsVelocityReport(inventoryParts, jobs, todayDateKey(), 6),
+    [inventoryParts, jobs]
   );
 
   const filtered = useMemo(
@@ -442,6 +450,7 @@ export function InventoryView() {
         </div>
       </section>
 
+      {/* Add / Edit Part Modal */}
       {/* Category Stock Valuation & Top Capital-Tied Parts */}
       {inventoryParts.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -577,7 +586,134 @@ export function InventoryView() {
         </div>
       )}
 
-      {/* Add / Edit Part Modal */}
+      {/* Parts Usage Velocity & Dead-Stock Capital Panel */}
+      {inventoryParts.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+            <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-[#0f766e]" />
+                দ্রুত-চলা পার্টস ও স্টক পূর্বাভাস (Fast-Moving Velocity)
+              </h3>
+              <div className="flex items-center gap-1.5 text-[11px] num">
+                <span className="text-[#4b5563]">
+                  ৩০ দিনে ব্যবহৃত: {velocity.totalUsedUnits30d}টি
+                </span>
+                {velocity.urgentReorderCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-[4px] bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] font-semibold">
+                    জরুরি রিস্টক: {velocity.urgentReorderCount}টি
+                  </span>
+                )}
+              </div>
+            </div>
+            {velocity.fastMovingParts.length === 0 ? (
+              <div className="px-4 py-6 text-center text-xs text-[#6b7280]">
+                গত ৯০ দিনে জবে ব্যবহৃত কোনো স্টক পার্টস রেকর্ড নেই।
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                      <th className="py-2 px-3">পার্টস</th>
+                      <th className="py-2 px-2 text-right">৩০/৯০ দিনে ব্যবহার</th>
+                      <th className="py-2 px-2 text-right">বর্তমান স্টক</th>
+                      <th className="py-2 px-3 text-right">আর চলবে</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e7eb]">
+                    {velocity.fastMovingParts.map((item) => (
+                      <tr key={item.part.id} className="hover:bg-[#f9fafb]">
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-[#111827] truncate max-w-[180px]">
+                            {item.part.part_name}
+                          </div>
+                          <div className="text-[10px] text-[#6b7280] truncate max-w-[180px]">
+                            {item.part.model_compatibility || PART_CATEGORY_LABELS[item.part.category]}
+                          </div>
+                        </td>
+                        <td className="py-2 px-2 text-right num text-[#374151]">
+                          <strong className="text-[#111827]">{item.used30d}</strong> / {item.used90d}
+                        </td>
+                        <td className="py-2 px-2 text-right num font-semibold text-[#111827]">
+                          {item.part.qty_in_stock}টি
+                        </td>
+                        <td className="py-2 px-3 text-right num">
+                          {item.daysOfStockLeft === null ? (
+                            "—"
+                          ) : (
+                            <span
+                              className={`inline-block px-1.5 py-0.5 rounded-[4px] text-[11px] font-semibold border ${
+                                item.daysOfStockLeft <= 14
+                                  ? "bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]"
+                                  : item.daysOfStockLeft <= 30
+                                  ? "bg-[#fffbeb] text-[#b45309] border-[#fde68a]"
+                                  : "bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]"
+                              }`}
+                            >
+                              ~{item.daysOfStockLeft} দিন
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+            <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+                <Archive className="w-3.5 h-3.5 text-[#b45309]" />
+                ডেড-স্টক ও অচল পুঁজি (৯০ দিনে অব্যবহৃত)
+              </h3>
+              <span className="text-[11px] font-semibold text-[#b45309] num">
+                {velocity.deadStockCount}টি আইটেম • {formatBDT(velocity.deadStockValue)}
+              </span>
+            </div>
+            {velocity.deadStockParts.length === 0 ? (
+              <div className="px-4 py-6 text-center text-xs text-[#15803d] font-medium">
+                দারুণ! স্টকে কোনো ৯০+ দিনের অব্যবহৃত ডেড-স্টক নেই।
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                      <th className="py-2 px-3">পার্টস ও মডেল</th>
+                      <th className="py-2 px-2 text-right">স্টক</th>
+                      <th className="py-2 px-3 text-right">আটকে থাকা পুঁজি</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e7eb]">
+                    {velocity.deadStockParts.map((item) => (
+                      <tr key={item.part.id} className="hover:bg-[#f9fafb]">
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-[#111827] truncate max-w-[200px]">
+                            {item.part.part_name}
+                          </div>
+                          <div className="text-[10px] text-[#6b7280] truncate max-w-[200px]">
+                            {item.part.model_compatibility || PART_CATEGORY_LABELS[item.part.category]}
+                          </div>
+                        </td>
+                        <td className="py-2 px-2 text-right num text-[#4b5563]">
+                          {item.part.qty_in_stock}টি
+                        </td>
+                        <td className="py-2 px-3 text-right num font-bold text-[#b45309]">
+                          {formatBDT(item.stockValue)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 sm:p-6 overflow-y-auto"
