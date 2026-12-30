@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -14,6 +14,7 @@ import {
   Minus,
   Package,
   PackagePlus,
+  PackageSearch,
   Plus,
   Search,
   ShoppingCart,
@@ -35,6 +36,8 @@ import { RestockOrderModal } from "./RestockOrderModal";
 import { InventoryAuditModal } from "./InventoryAuditModal";
 import { SupplierDirectoryModal } from "./SupplierDirectoryModal";
 import { StockInInvoiceModal } from "./StockInInvoiceModal";
+import { SpecialOrdersModal } from "./SpecialOrdersModal";
+import { computeSpecialOrderSummary, loadSpecialOrders } from "@/lib/specialOrders";
 import {
   InventoryPart,
   PART_CATEGORIES,
@@ -60,6 +63,13 @@ export function InventoryView() {
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [suppliersModalOpen, setSuppliersModalOpen] = useState(false);
   const [stockInModalOpen, setStockInModalOpen] = useState(false);
+  const [specialOrdersModalOpen, setSpecialOrdersModalOpen] = useState(false);
+  const [activeSpecialOrderCount, setActiveSpecialOrderCount] = useState(0);
+
+  useEffect(() => {
+    const loaded = loadSpecialOrders();
+    setActiveSpecialOrderCount(computeSpecialOrderSummary(loaded).activeCount);
+  }, []);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -286,6 +296,21 @@ export function InventoryView() {
             >
               <ClipboardCheck className="w-3.5 h-3.5 text-[#0f766e]" />
               স্টক-টেক অডিট
+            </button>
+            <button
+              type="button"
+              onClick={() => setSpecialOrdersModalOpen(true)}
+              className="ledger-btn-secondary text-xs py-1.5"
+              id="inventory-special-orders-btn"
+              title="কাস্টমার স্পেশাল পার্টস প্রি-অর্ডার ও অ্যাডভান্স বুকিং"
+            >
+              <PackageSearch className="w-3.5 h-3.5 text-[#0f766e]" />
+              স্পেশাল অর্ডার
+              {activeSpecialOrderCount > 0 && (
+                <span className="num rounded-[3px] bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] px-1 text-[10px] font-bold">
+                  {activeSpecialOrderCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -931,6 +956,11 @@ export function InventoryView() {
       <StockInInvoiceModal
         open={stockInModalOpen}
         onClose={() => setStockInModalOpen(false)}
+      />
+      <SpecialOrdersModal
+        open={specialOrdersModalOpen}
+        onClose={() => setSpecialOrdersModalOpen(false)}
+        onActiveCountChange={setActiveSpecialOrderCount}
       />
     </div>
   );
