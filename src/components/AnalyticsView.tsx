@@ -39,6 +39,7 @@ import {
   INCOME_CATEGORIES,
 } from "@/lib/types";
 import { CashbookStatementModal } from "./CashbookStatementModal";
+import { MoMComparisonPanel } from "./MoMComparisonPanel";
 import { QualityAuditPanel } from "./QualityAuditPanel";
 
 interface AnalyticsViewProps {
@@ -1439,6 +1440,14 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
           </div>
         )}
       </section>
+
+      <MoMComparisonPanel
+        jobs={jobs}
+        transactions={transactions}
+        inventoryParts={inventoryParts}
+        availableMonths={availableMonths}
+        selectedPeriod={selectedPeriod}
+      />
 
       <QualityAuditPanel jobs={jobs} period={selectedPeriod} />
 
