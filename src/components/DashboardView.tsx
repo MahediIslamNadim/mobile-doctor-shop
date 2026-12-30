@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Banknote,
   CalendarCheck2,
+  CalendarClock,
   Check,
   CheckCircle2,
   Clock,
@@ -58,6 +59,13 @@ import { DueAgingModal } from "./DueAgingModal";
 import { BenchMonitorModal } from "./BenchMonitorModal";
 import { ServiceRateCardModal } from "./ServiceRateCardModal";
 import { CashDrawerModal } from "./CashDrawerModal";
+import { RecurringBillsModal } from "./RecurringBillsModal";
+import {
+  DEFAULT_RECURRING_BILLS,
+  evaluateRecurringBills,
+  loadRecurringBills,
+  RecurringBill,
+} from "@/lib/recurringBills";
 
 interface DashboardViewProps {
   onNavigate: (tab: ActiveTab, statusFilter?: JobStatus | "ALL") => void;
@@ -81,6 +89,10 @@ export function DashboardView({
   const [benchOpen, setBenchOpen] = useState(false);
   const [rateCardOpen, setRateCardOpen] = useState(false);
   const [cashDrawerOpen, setCashDrawerOpen] = useState(false);
+  const [recurringBillsOpen, setRecurringBillsOpen] = useState(false);
+  const [recurringBills, setRecurringBills] = useState<RecurringBill[]>(
+    DEFAULT_RECURRING_BILLS
+  );
   const [goalConfig, setGoalConfig] = useState<MonthlyGoalConfig>(
     DEFAULT_MONTHLY_GOAL_CONFIG
   );
@@ -98,6 +110,7 @@ export function DashboardView({
     setGoalConfig(loaded);
     setIncomeTargetDraft(String(loaded.incomeTarget));
     setProfitTargetDraft(String(loaded.profitTarget));
+    setRecurringBills(loadRecurringBills());
   }, []);
 
   const kpis = computeDashboardKPIs(jobs, transactions);
@@ -117,6 +130,12 @@ export function DashboardView({
   const dailySummary = computeDailyClosingSummary(jobs, transactions, todayKey);
   const followUpQueues = computeFollowUpQueues(jobs);
   const benchReport = computeBenchMonitorReport(jobs, todayKey);
+  const recurringSummary = evaluateRecurringBills(
+    recurringBills,
+    transactions,
+    todayKey.slice(0, 7),
+    todayKey
+  );
   const goalProgress = computeMonthlyGoalProgress(
     jobs,
     transactions,
@@ -303,6 +322,25 @@ export function DashboardView({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRecurringBillsOpen(true)}
+              className={`ledger-btn-secondary py-1 px-2.5 text-xs ${
+                recurringSummary.overdueCount > 0
+                  ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2]"
+                  : ""
+              }`}
+              id="dashboard-recurring-bills-btn"
+              title="মাসিক ফিক্সড বিল (ভাড়া, বিদ্যুৎ, ওয়াই-ফাই) ও ১-ক্লিক পরিশোধ"
+            >
+              <CalendarClock className="w-3.5 h-3.5" />
+              ফিক্সড বিল
+              {recurringSummary.overdueCount > 0 && (
+                <span className="num rounded-[3px] bg-[#b91c1c] text-white px-1 text-[10px] font-bold">
+                  {recurringSummary.overdueCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setCashDrawerOpen(true)}
@@ -1121,6 +1159,14 @@ export function DashboardView({
       <CashDrawerModal
         open={cashDrawerOpen}
         onClose={() => setCashDrawerOpen(false)}
+      />
+
+      <RecurringBillsModal
+        open={recurringBillsOpen}
+        onClose={() => {
+          setRecurringBillsOpen(false);
+          setRecurringBills(loadRecurringBills());
+        }}
       />
     </div>
   );
