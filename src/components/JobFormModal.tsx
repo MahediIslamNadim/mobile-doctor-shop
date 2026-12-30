@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { X, AlertTriangle, Clock, History, ShieldAlert } from "lucide-react";
+import { X, AlertTriangle, Clock, History, Package, ShieldAlert, Tag } from "lucide-react";
 import { JobInput, useLedger } from "@/context/LedgerContext";
 import { computeJobFinancials } from "@/lib/calculations";
 import { lookupCustomerHistory } from "@/lib/customerHistory";
+import { computeJobPricingSuggestions } from "@/lib/jobPricingSuggester";
 import { formatBDT, formatDateTime, toShopDateKey } from "@/lib/format";
 import {
   COMMON_PROBLEMS,
@@ -152,6 +153,18 @@ export function JobFormModal({
         editingJob?.id
       ),
     [jobs, customerPhone, deviceModel, imei, editingJob?.id]
+  );
+
+  const pricingSuggestions = useMemo(
+    () =>
+      computeJobPricingSuggestions(
+        deviceModel,
+        problem,
+        jobs,
+        inventoryParts,
+        editingJob?.id
+      ),
+    [deviceModel, problem, jobs, inventoryParts, editingJob?.id]
   );
 
   if (!open) return null;
@@ -609,6 +622,99 @@ export function JobFormModal({
               />
             </div>
           </div>
+
+          {/* Smart Historical Pricing & Compatible Stock Parts Suggester */}
+          {(pricingSuggestions.benchmark ||
+            (!editingJob && pricingSuggestions.compatibleParts.length > 0)) && (
+            <div
+              id="smart-pricing-panel"
+              className="border border-[#99f6e4] bg-[#f0fdfa] rounded-[4px] p-3 space-y-2 text-xs"
+            >
+              {pricingSuggestions.benchmark && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[#0f766e]">
+                    <Tag className="w-3.5 h-3.5 shrink-0" />
+                    <span className="num">
+                      <strong>
+                        আগের {pricingSuggestions.benchmark.matchCount}টি{" "}
+                        {pricingSuggestions.benchmark.exactModelMatch
+                          ? "একই মডেল"
+                          : "সমজাতীয়"}{" "}
+                        কাজ:
+                      </strong>{" "}
+                      মিডিয়ান বিল{" "}
+                      <strong className="text-[#111827]">
+                        {formatBDT(pricingSuggestions.benchmark.medianCharge)}
+                      </strong>{" "}
+                      ({formatBDT(pricingSuggestions.benchmark.minCharge)}–
+                      {formatBDT(pricingSuggestions.benchmark.maxCharge)}) · গড় পার্টস{" "}
+                      {formatBDT(pricingSuggestions.benchmark.avgPartsCost)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!pricingSuggestions.benchmark) return;
+                      setServiceCharge(
+                        String(pricingSuggestions.benchmark.medianCharge)
+                      );
+                      if (
+                        (Number(partsCost) || 0) === 0 &&
+                        pricingSuggestions.benchmark.avgPartsCost > 0
+                      ) {
+                        setPartsCost(
+                          String(pricingSuggestions.benchmark.avgPartsCost)
+                        );
+                      }
+                    }}
+                    className="rounded-[4px] border border-[#0f766e] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0f766e] hover:bg-[#ccfbf1] cursor-pointer shrink-0"
+                  >
+                    বিল বসান
+                  </button>
+                </div>
+              )}
+
+              {!editingJob && pricingSuggestions.compatibleParts.length > 0 && (
+                <div className="space-y-1.5 pt-1 border-t border-[#ccfbf1]">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#111827]">
+                    <Package className="w-3.5 h-3.5 text-[#0f766e]" />
+                    <span>ম্যাচিং স্টক পার্টস (১-ক্লিকে সিলেক্ট করুন):</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {pricingSuggestions.compatibleParts.map(({ part, inStock }) => {
+                      const selected = usedPartId === part.id;
+                      return (
+                        <button
+                          key={part.id}
+                          type="button"
+                          disabled={!inStock}
+                          onClick={() => {
+                            setUsedPartId(part.id);
+                            setUsedPartQty("1");
+                            setPartsCost(String(part.unit_buy_price));
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[11px] num transition-colors ${
+                            !inStock
+                              ? "border-[#e5e7eb] bg-[#f3f4f6] text-[#9ca3af] cursor-not-allowed"
+                              : selected
+                              ? "border-[#0f766e] bg-[#0f766e] text-white font-semibold cursor-pointer"
+                              : "border-[#d1d5db] bg-white text-[#111827] hover:border-[#0f766e] cursor-pointer"
+                          }`}
+                        >
+                          <span className="font-semibold truncate max-w-[160px]">
+                            {part.part_name}
+                          </span>
+                          <span className="opacity-80">
+                            · স্টক {part.qty_in_stock} · {formatBDT(part.unit_buy_price)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Optional Inventory Part Deduction (New Jobs) */}
           {!editingJob && inventoryParts.length > 0 && (
