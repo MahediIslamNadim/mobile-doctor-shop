@@ -13,6 +13,7 @@ import {
   Layers,
   Minus,
   Package,
+  PackagePlus,
   Plus,
   Search,
   ShoppingCart,
@@ -33,6 +34,7 @@ import { computePartsVelocityReport } from "@/lib/partsVelocity";
 import { RestockOrderModal } from "./RestockOrderModal";
 import { InventoryAuditModal } from "./InventoryAuditModal";
 import { SupplierDirectoryModal } from "./SupplierDirectoryModal";
+import { StockInInvoiceModal } from "./StockInInvoiceModal";
 import {
   InventoryPart,
   PART_CATEGORIES,
@@ -57,6 +59,7 @@ export function InventoryView() {
   const [restockModalOpen, setRestockModalOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [suppliersModalOpen, setSuppliersModalOpen] = useState(false);
+  const [stockInModalOpen, setStockInModalOpen] = useState(false);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -252,6 +255,17 @@ export function InventoryView() {
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setStockInModalOpen(true)}
+              disabled={inventoryParts.length === 0}
+              className="ledger-btn-secondary text-xs py-1.5 disabled:opacity-50"
+              id="inventory-bulk-stock-in-btn"
+              title="পাইকারি ক্রয় চালান ও বাল্ক স্টক-ইন এন্ট্রি"
+            >
+              <PackagePlus className="w-3.5 h-3.5 text-[#0f766e]" />
+              বাল্ক স্টক-ইন
+            </button>
             <button
               type="button"
               onClick={() => setSuppliersModalOpen(true)}
@@ -913,6 +927,10 @@ export function InventoryView() {
       <SupplierDirectoryModal
         open={suppliersModalOpen}
         onClose={() => setSuppliersModalOpen(false)}
+      />
+      <StockInInvoiceModal
+        open={stockInModalOpen}
+        onClose={() => setStockInModalOpen(false)}
       />
     </div>
   );
