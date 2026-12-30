@@ -1,5 +1,5 @@
 import { AnalyticsPeriodFilter } from "./analytics";
-import { toShopDateKey } from "./format";
+import { todayDateKey, toShopDateKey } from "./format";
 import {
   CATEGORY_SHORT_LABELS,
   CashTransaction,
@@ -41,7 +41,7 @@ export interface ExpenseAnalyticsReport {
 export function getPreviousMonthKey(
   period: AnalyticsPeriodFilter
 ): string | null {
-  if (period === "ALL") return null;
+  if (period === "ALL" || period === "LAST_7_DAYS") return null;
   const match = /^(\d{4})-(\d{2})$/.exec(period.trim());
   if (!match) return null;
   const year = Number(match[1]);
@@ -53,19 +53,30 @@ export function getPreviousMonthKey(
   return `${year}-${String(month - 1).padStart(2, "0")}`;
 }
 
-function getMonthKeyFromTxDate(dateStr: string): string {
-  if (/^\d{4}-\d{2}/.test(dateStr)) {
-    return dateStr.slice(0, 7);
+function getDateKeyFromTx(dateStr: string): string {
+  if (/^\d{4}-\d{2}-\d{2}/.test(dateStr)) {
+    return dateStr.slice(0, 10);
   }
-  return toShopDateKey(dateStr).slice(0, 7);
+  return toShopDateKey(dateStr);
 }
 
-function matchesPeriod(
-  monthKey: string,
-  period: AnalyticsPeriodFilter
+function subtractDaysFromDateKey(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  dt.setUTCDate(dt.getUTCDate() - days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function matchesPeriodDate(
+  dateKey: string,
+  period: AnalyticsPeriodFilter,
+  cutoff7d: string
 ): boolean {
   if (period === "ALL") return true;
-  return monthKey === period;
+  if (period === "LAST_7_DAYS") {
+    return dateKey >= cutoff7d;
+  }
+  return dateKey.slice(0, 7) === period;
 }
 
 function computeDeltaPct(current: number, previous: number): number | null {
@@ -79,9 +90,11 @@ export function computeExpenseAnalytics(
   jobs: RepairJob[],
   transactions: CashTransaction[],
   period: AnalyticsPeriodFilter,
-  topLimit = 5
+  topLimit = 5,
+  referenceDateKey: string = todayDateKey()
 ): ExpenseAnalyticsReport {
   const prevPeriod = getPreviousMonthKey(period);
+  const cutoff7d = subtractDaysFromDateKey(referenceDateKey, 6);
 
   let totalExpense = 0;
   let totalIncome = 0;
@@ -99,9 +112,9 @@ export function computeExpenseAnalytics(
 
   for (const tx of transactions) {
     const amount = Math.max(0, Number(tx.amount) || 0);
-    const txMonth = getMonthKeyFromTxDate(tx.date);
+    const txDate = getDateKeyFromTx(tx.date);
 
-    if (matchesPeriod(txMonth, period)) {
+    if (matchesPeriodDate(txDate, period, cutoff7d)) {
       if (tx.type === "income") {
         totalIncome += amount;
       } else if (tx.type === "expense") {
@@ -117,7 +130,11 @@ export function computeExpenseAnalytics(
           operatingOverhead += amount;
         }
       }
-    } else if (prevPeriod && txMonth === prevPeriod && tx.type === "expense") {
+    } else if (
+      prevPeriod &&
+      txDate.slice(0, 7) === prevPeriod &&
+      tx.type === "expense"
+    ) {
       prevTotalExpense = (prevTotalExpense ?? 0) + amount;
       const cat = tx.category as ExpenseCategory;
       if (prevCatTotals.has(cat)) {
@@ -130,8 +147,8 @@ export function computeExpenseAnalytics(
   let activeJobCount = 0;
   for (const job of jobs) {
     if (job.status === "Returned") continue;
-    const jobMonth = toShopDateKey(job.created_at).slice(0, 7);
-    if (!matchesPeriod(jobMonth, period)) continue;
+    const jobDate = toShopDateKey(job.created_at);
+    if (!matchesPeriodDate(jobDate, period, cutoff7d)) continue;
     const charge = Math.max(0, Number(job.service_charge) || 0);
     const parts = Math.max(0, Number(job.parts_cost) || 0);
     grossRepairProfit += Math.max(0, charge - parts);

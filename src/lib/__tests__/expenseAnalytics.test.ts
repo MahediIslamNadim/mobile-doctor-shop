@@ -50,6 +50,7 @@ describe("expenseAnalytics", () => {
     expect(getPreviousMonthKey("2026-12")).toBe("2026-11");
     expect(getPreviousMonthKey("2026-01")).toBe("2025-12");
     expect(getPreviousMonthKey("ALL")).toBeNull();
+    expect(getPreviousMonthKey("LAST_7_DAYS")).toBeNull();
   });
 
   it("computes operating overhead, break-even coverage, and MoM deltas", () => {
@@ -80,7 +81,13 @@ describe("expenseAnalytics", () => {
       makeTx({ id: "TX-6", date: "2026-11-10", category: "parts", amount: 2000 }),
     ];
 
-    const report = computeExpenseAnalytics(jobs, transactions, "2026-12", 2);
+    const report = computeExpenseAnalytics(
+      jobs,
+      transactions,
+      "2026-12",
+      2,
+      "2026-12-30"
+    );
 
     expect(report.prevPeriod).toBe("2026-11");
     expect(report.totalExpense).toBe(9000);
@@ -108,6 +115,31 @@ describe("expenseAnalytics", () => {
     expect(report.topExpenses).toHaveLength(2);
     expect(report.topExpenses[0].id).toBe("TX-1");
     expect(report.topExpenses[1].id).toBe("TX-3");
+  });
+
+  it("supports LAST_7_DAYS window filtering", () => {
+    const jobs: RepairJob[] = [
+      makeJob({ id: "MD-NEW", created_at: "2026-12-28T06:00:00.000Z" }),
+      makeJob({ id: "MD-OLD", created_at: "2026-12-10T06:00:00.000Z" }),
+    ];
+    const transactions: CashTransaction[] = [
+      makeTx({ id: "TX-NEW", date: "2026-12-29", category: "tools", amount: 800 }),
+      makeTx({ id: "TX-OLD", date: "2026-12-10", category: "rent", amount: 5000 }),
+    ];
+
+    const report = computeExpenseAnalytics(
+      jobs,
+      transactions,
+      "LAST_7_DAYS",
+      5,
+      "2026-12-30"
+    );
+
+    expect(report.prevPeriod).toBeNull();
+    expect(report.totalExpense).toBe(800);
+    expect(report.activeJobCount).toBe(1);
+    expect(report.grossRepairProfit).toBe(1000);
+    expect(report.isBreakEvenReached).toBe(true);
   });
 
   it("handles empty inputs and break-even reached state cleanly", () => {

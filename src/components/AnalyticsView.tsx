@@ -11,7 +11,9 @@ import {
   Printer,
   ShieldAlert,
   Smartphone,
+  Receipt,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import {
@@ -27,6 +29,7 @@ import {
   formatTurnaroundDuration,
 } from "@/lib/turnaroundAnalytics";
 import { computeWeekdayAnalytics } from "@/lib/weekdayAnalytics";
+import { computeExpenseAnalytics } from "@/lib/expenseAnalytics";
 import { formatBDT } from "@/lib/format";
 import {
   CATEGORY_SHORT_LABELS,
@@ -77,6 +80,11 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
 
   const weekdayReport = useMemo(
     () => computeWeekdayAnalytics(jobs, transactions, selectedPeriod),
+    [jobs, transactions, selectedPeriod]
+  );
+
+  const expenseReport = useMemo(
+    () => computeExpenseAnalytics(jobs, transactions, selectedPeriod, 5),
     [jobs, transactions, selectedPeriod]
   );
 
@@ -1010,6 +1018,199 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
           </div>
         )}
       </section>
+
+      {/* Operating Expense Breakdown, Break-Even Coverage & Top Expenses */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+              <Wallet className="w-3.5 h-3.5 text-[#0f766e]" />
+              ওভারহেড খরচ ও ব্রেক-ইভেন কভারেজ (Expense &amp; Break-Even)
+            </h3>
+            <span
+              className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-[4px] border num ${
+                expenseReport.isBreakEvenReached
+                  ? "bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]"
+                  : "bg-[#fffbeb] text-[#b45309] border-[#fde68a]"
+              }`}
+            >
+              {expenseReport.isBreakEvenReached
+                ? `ব্রেক-ইভেন অর্জিত (${expenseReport.breakEvenCoveragePct}%)`
+                : `ব্রেক-ইভেন ${expenseReport.breakEvenCoveragePct}%`}
+            </span>
+          </div>
+
+          <div className="p-3 border-b border-[#e5e7eb] grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs num">
+            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-2">
+              <div className="text-[10px] text-[#4b5563]">দোকান ওভারহেড</div>
+              <div className="font-bold text-[#111827]">
+                {formatBDT(expenseReport.operatingOverhead)}
+              </div>
+            </div>
+            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-2">
+              <div className="text-[10px] text-[#4b5563]">ব্রেক-ইভেন বাকি</div>
+              <div
+                className={`font-bold ${
+                  expenseReport.remainingToBreakEven === 0
+                    ? "text-[#15803d]"
+                    : "text-[#b91c1c]"
+                }`}
+              >
+                {expenseReport.remainingToBreakEven === 0
+                  ? "পূর্ণ"
+                  : formatBDT(expenseReport.remainingToBreakEven)}
+              </div>
+            </div>
+            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-2">
+              <div className="text-[10px] text-[#4b5563]">আরও প্রয়োজন জব</div>
+              <div className="font-bold text-[#0f766e]">
+                {expenseReport.estimatedJobsToBreakEven === null
+                  ? "—"
+                  : `${expenseReport.estimatedJobsToBreakEven}টি`}
+              </div>
+            </div>
+            <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-2">
+              <div className="text-[10px] text-[#4b5563]">ব্যয় / আয় অনুপাত</div>
+              <div
+                className={`font-bold ${
+                  expenseReport.expenseToIncomePct >= 80
+                    ? "text-[#b91c1c]"
+                    : "text-[#111827]"
+                }`}
+              >
+                {expenseReport.expenseToIncomePct}%
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                  <th className="py-2 px-3">ব্যয়ের খাত</th>
+                  <th className="py-2 px-2 text-right">এন্ট্রি</th>
+                  <th className="py-2 px-2 text-right">মোট ব্যয়</th>
+                  <th className="py-2 px-2 text-right">অংশ %</th>
+                  {expenseReport.prevPeriod && (
+                    <th className="py-2 px-3 text-right">গত মাস</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e7eb]">
+                {expenseReport.categories.map((row) => (
+                  <tr key={row.category} className="hover:bg-[#f9fafb]">
+                    <td className="py-2 px-3">
+                      <div className="font-semibold text-[#111827]">
+                        {row.label}
+                      </div>
+                      <div className="mt-1 h-1.5 w-full bg-[#e5e7eb] rounded-[2px] overflow-hidden">
+                        <div
+                          className="h-full bg-[#b91c1c]"
+                          style={{
+                            width: `${Math.max(row.sharePct > 0 ? 3 : 0, row.sharePct)}%`,
+                          }}
+                        />
+                      </div>
+                    </td>
+                    <td className="py-2 px-2 text-right num text-[#4b5563]">
+                      {row.count}
+                    </td>
+                    <td className="py-2 px-2 text-right num font-semibold text-[#111827]">
+                      {formatBDT(row.amount)}
+                    </td>
+                    <td className="py-2 px-2 text-right num text-[#4b5563]">
+                      {row.sharePct}%
+                    </td>
+                    {expenseReport.prevPeriod && (
+                      <td className="py-2 px-3 text-right num">
+                        {row.deltaPct === null ? (
+                          "—"
+                        ) : (
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              row.deltaPct > 0
+                                ? "text-[#b91c1c]"
+                                : row.deltaPct < 0
+                                ? "text-[#15803d]"
+                                : "text-[#6b7280]"
+                            }`}
+                          >
+                            {row.deltaPct > 0 ? `+${row.deltaPct}%` : `${row.deltaPct}%`}
+                          </span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="lg:col-span-6 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+              <Receipt className="w-3.5 h-3.5 text-[#b91c1c]" />
+              শীর্ষ একক ব্যয় (Top Single Expenses)
+            </h3>
+            <span className="text-[11px] text-[#4b5563] num">
+              মোট ব্যয়: {formatBDT(expenseReport.totalExpense)}
+              {expenseReport.expenseChangePct !== null && (
+                <span
+                  className={`ml-1.5 font-semibold ${
+                    expenseReport.expenseChangePct > 0
+                      ? "text-[#b91c1c]"
+                      : "text-[#15803d]"
+                  }`}
+                >
+                  ({expenseReport.expenseChangePct > 0
+                    ? `+${expenseReport.expenseChangePct}%`
+                    : `${expenseReport.expenseChangePct}%`})
+                </span>
+              )}
+            </span>
+          </div>
+
+          {expenseReport.topExpenses.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-[#6b7280]">
+              এই সময়ে কোনো খরচের এন্ট্রি পাওয়া যায়নি।
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                    <th className="py-2 px-3">তারিখ</th>
+                    <th className="py-2 px-2">খাত</th>
+                    <th className="py-2 px-2">বিবরণ</th>
+                    <th className="py-2 px-3 text-right">পরিমাণ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e7eb]">
+                  {expenseReport.topExpenses.map((tx) => (
+                    <tr key={tx.id} className="hover:bg-[#f9fafb]">
+                      <td className="py-2 px-3 num text-[#4b5563] whitespace-nowrap">
+                        {tx.date}
+                      </td>
+                      <td className="py-2 px-2 whitespace-nowrap">
+                        <span className="inline-block px-1.5 py-0.5 rounded-[4px] border border-[#d1d5db] bg-[#f9fafb] text-[10px] font-semibold text-[#374151]">
+                          {CATEGORY_SHORT_LABELS[tx.category]}
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-[#111827] truncate max-w-[200px]">
+                        {tx.description || "—"}
+                      </td>
+                      <td className="py-2 px-3 text-right num font-bold text-[#b91c1c] whitespace-nowrap">
+                        {formatBDT(tx.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
 
       <CashbookStatementModal
         open={statementOpen}
