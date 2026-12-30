@@ -57,6 +57,7 @@ import {
 import { DueAgingModal } from "./DueAgingModal";
 import { BenchMonitorModal } from "./BenchMonitorModal";
 import { ServiceRateCardModal } from "./ServiceRateCardModal";
+import { CashDrawerModal } from "./CashDrawerModal";
 
 interface DashboardViewProps {
   onNavigate: (tab: ActiveTab, statusFilter?: JobStatus | "ALL") => void;
@@ -79,6 +80,7 @@ export function DashboardView({
   const [dueAgingOpen, setDueAgingOpen] = useState(false);
   const [benchOpen, setBenchOpen] = useState(false);
   const [rateCardOpen, setRateCardOpen] = useState(false);
+  const [cashDrawerOpen, setCashDrawerOpen] = useState(false);
   const [goalConfig, setGoalConfig] = useState<MonthlyGoalConfig>(
     DEFAULT_MONTHLY_GOAL_CONFIG
   );
@@ -301,6 +303,16 @@ export function DashboardView({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCashDrawerOpen(true)}
+              className="ledger-btn-secondary py-1 px-2.5 text-xs"
+              id="dashboard-cash-drawer-btn"
+              title="বাংলাদেশী টাকা নোট ও MFS গুনে ক্যাশবুক মিলানো"
+            >
+              <Banknote className="w-3.5 h-3.5 text-[#0f766e]" />
+              ক্যাশ গণনা
+            </button>
             <button
               type="button"
               onClick={() => setRateCardOpen(true)}
@@ -1104,6 +1116,11 @@ export function DashboardView({
       <ServiceRateCardModal
         open={rateCardOpen}
         onClose={() => setRateCardOpen(false)}
+      />
+
+      <CashDrawerModal
+        open={cashDrawerOpen}
+        onClose={() => setCashDrawerOpen(false)}
       />
     </div>
   );
