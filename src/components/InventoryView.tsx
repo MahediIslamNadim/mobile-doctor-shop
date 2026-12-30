@@ -5,6 +5,7 @@ import {
   Activity,
   AlertTriangle,
   Archive,
+  ClipboardCheck,
   Download,
   Coins,
   Edit3,
@@ -29,6 +30,7 @@ import {
 import { computeInventoryValuation } from "@/lib/inventoryValuation";
 import { computePartsVelocityReport } from "@/lib/partsVelocity";
 import { RestockOrderModal } from "./RestockOrderModal";
+import { InventoryAuditModal } from "./InventoryAuditModal";
 import {
   InventoryPart,
   PART_CATEGORIES,
@@ -51,6 +53,7 @@ export function InventoryView() {
   const [categoryFilter, setCategoryFilter] = useState<PartCategory | "ALL">("ALL");
   const [onlyLowStock, setOnlyLowStock] = useState(false);
   const [restockModalOpen, setRestockModalOpen] = useState(false);
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -246,6 +249,17 @@ export function InventoryView() {
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAuditModalOpen(true)}
+              disabled={inventoryParts.length === 0}
+              className="ledger-btn-secondary text-xs py-1.5 disabled:opacity-50"
+              id="inventory-stock-take-btn"
+              title="ফিজিক্যাল স্টক-টেক ও ঘাটতি সমন্বয়"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 text-[#0f766e]" />
+              স্টক-টেক অডিট
+            </button>
             <button
               type="button"
               onClick={() => setRestockModalOpen(true)}
@@ -878,6 +892,10 @@ export function InventoryView() {
       <RestockOrderModal
         open={restockModalOpen}
         onClose={() => setRestockModalOpen(false)}
+      />
+      <InventoryAuditModal
+        open={auditModalOpen}
+        onClose={() => setAuditModalOpen(false)}
       />
     </div>
   );
