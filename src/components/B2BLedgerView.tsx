@@ -26,6 +26,7 @@ import { formatBDT, todayDateKey, toShopDateKey } from "@/lib/format";
 import { RepairJob } from "@/lib/types";
 import { evaluateWarranty } from "@/lib/warranty";
 import { JobStatusBadge, WarrantyBadge } from "./StatusBadge";
+import { B2BSettlementModal } from "./B2BSettlementModal";
 
 interface B2BLedgerViewProps {
   onEditJob: (job: RepairJob) => void;
@@ -46,6 +47,7 @@ export function B2BLedgerView({
   const [monthFilter, setMonthFilter] = useState<string>("ALL");
   const [onlyDue, setOnlyDue] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [settlementPartnerKey, setSettlementPartnerKey] = useState<string | null>(null);
 
   const availableMonths = useMemo(() => getAvailableB2BMonths(jobs), [jobs]);
   const overview = useMemo(
@@ -82,6 +84,11 @@ export function B2BLedgerView({
     }
     return filteredPartners[0];
   }, [filteredPartners, selectedKey]);
+
+  const settlementPartner = useMemo(() => {
+    if (!settlementPartnerKey) return null;
+    return overview.partners.find((p) => p.key === settlementPartnerKey) ?? null;
+  }, [overview.partners, settlementPartnerKey]);
 
   const handleExportB2BCsv = () => {
     const csv = exportB2BPartnersCsv(filteredPartners, insights);
@@ -365,6 +372,17 @@ export function B2BLedgerView({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center gap-1.5">
+                          {partner.totalDue > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSettlementPartnerKey(partner.key)}
+                              className="inline-flex items-center gap-1 rounded-[4px] border border-[#0f766e] bg-[#f0fdfa] px-2 py-1 text-[11px] font-semibold text-[#0f766e] hover:bg-[#ccfbf1] cursor-pointer"
+                              title="এককালীন বাল্ক বকেয়া সমন্বয় (FIFO)"
+                            >
+                              <Banknote className="w-3 h-3" />
+                              বাল্ক আদায়
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() =>
@@ -419,7 +437,18 @@ export function B2BLedgerView({
                 </strong>
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {activePartner.totalDue > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSettlementPartnerKey(activePartner.key)}
+                  className="ledger-btn-secondary text-xs py-1 border-[#0f766e] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1]"
+                  id="b2b-bulk-settle-btn"
+                >
+                  <Banknote className="w-3.5 h-3.5" />
+                  বাল্ক বকেয়া জমা
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onOpenStatement(activePartner, monthFilter)}
@@ -538,6 +567,11 @@ export function B2BLedgerView({
           </div>
         </section>
       )}
+
+      <B2BSettlementModal
+        partner={settlementPartner}
+        onClose={() => setSettlementPartnerKey(null)}
+      />
     </div>
   );
 }
