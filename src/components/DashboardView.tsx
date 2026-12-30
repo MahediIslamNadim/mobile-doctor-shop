@@ -1,19 +1,23 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
   Banknote,
   CalendarCheck2,
+  Check,
   CheckCircle2,
   Clock,
+  Pencil,
   MessageCircle,
   Microscope,
   Package,
   Plus,
   ReceiptText,
+  Target,
   Wrench,
+  X,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import {
@@ -41,6 +45,13 @@ import {
 import { evaluateWarranty } from "@/lib/warranty";
 import { CustomerTypeBadge, JobStatusBadge, WarrantyBadge } from "./StatusBadge";
 import { computeBenchMonitorReport } from "@/lib/benchMonitor";
+import {
+  computeMonthlyGoalProgress,
+  DEFAULT_MONTHLY_GOAL_CONFIG,
+  loadMonthlyGoalConfig,
+  MonthlyGoalConfig,
+  saveMonthlyGoalConfig,
+} from "@/lib/monthlyGoal";
 import { DueAgingModal } from "./DueAgingModal";
 import { BenchMonitorModal } from "./BenchMonitorModal";
 
@@ -64,7 +75,24 @@ export function DashboardView({
   const [queueTab, setQueueTab] = useState<"ready" | "due">("ready");
   const [dueAgingOpen, setDueAgingOpen] = useState(false);
   const [benchOpen, setBenchOpen] = useState(false);
+  const [goalConfig, setGoalConfig] = useState<MonthlyGoalConfig>(
+    DEFAULT_MONTHLY_GOAL_CONFIG
+  );
+  const [editingGoal, setEditingGoal] = useState(false);
+  const [incomeTargetDraft, setIncomeTargetDraft] = useState(
+    String(DEFAULT_MONTHLY_GOAL_CONFIG.incomeTarget)
+  );
+  const [profitTargetDraft, setProfitTargetDraft] = useState(
+    String(DEFAULT_MONTHLY_GOAL_CONFIG.profitTarget)
+  );
   const { jobs, transactions, inventoryParts, settings } = useLedger();
+
+  useEffect(() => {
+    const loaded = loadMonthlyGoalConfig();
+    setGoalConfig(loaded);
+    setIncomeTargetDraft(String(loaded.incomeTarget));
+    setProfitTargetDraft(String(loaded.profitTarget));
+  }, []);
 
   const kpis = computeDashboardKPIs(jobs, transactions);
   const buckets = computeBudgetBuckets(transactions, settings.rules);
@@ -78,6 +106,24 @@ export function DashboardView({
   const dailySummary = computeDailyClosingSummary(jobs, transactions, todayKey);
   const followUpQueues = computeFollowUpQueues(jobs);
   const benchReport = computeBenchMonitorReport(jobs, todayKey);
+  const goalProgress = computeMonthlyGoalProgress(
+    jobs,
+    transactions,
+    goalConfig,
+    todayKey
+  );
+
+  const handleSaveGoal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const saved = saveMonthlyGoalConfig({
+      incomeTarget: Number(incomeTargetDraft) || 0,
+      profitTarget: Number(profitTargetDraft) || 0,
+    });
+    setGoalConfig(saved);
+    setIncomeTargetDraft(String(saved.incomeTarget));
+    setProfitTargetDraft(String(saved.profitTarget));
+    setEditingGoal(false);
+  };
   const maxCashflowAmount = Math.max(
     1,
     ...cashflow.map((item) => item.amount)
@@ -820,6 +866,167 @@ export function DashboardView({
               )}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* Monthly Revenue & Profit Target / Daily Pace Tracker */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#f9fafb] border-b border-[#d1d5db] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Target className="w-4 h-4 text-[#0f766e]" />
+            <div>
+              <h3 className="text-xs font-bold text-[#111827]">
+                মাসিক লক্ষ্যমাত্রা ও দৈনিক রান-রেট ({goalProgress.monthKey})
+              </h3>
+              <p className="text-[11px] text-[#4b5563] num">
+                মাসের {goalProgress.daysElapsed}/{goalProgress.daysInMonth} দিন অতিবাহিত (সময়কাল {goalProgress.expectedPacePct}%) • বাকি {goalProgress.daysRemaining} দিন
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`px-2 py-0.5 rounded-[4px] text-[11px] font-semibold border ${
+                goalProgress.paceStatus === "AHEAD"
+                  ? "bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]"
+                  : goalProgress.paceStatus === "ON_TRACK"
+                  ? "bg-[#f0fdfa] text-[#0f766e] border-[#99f6e4]"
+                  : "bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]"
+              }`}
+            >
+              {goalProgress.paceStatus === "AHEAD"
+                ? "লক্ষ্যের চেয়ে এগিয়ে"
+                : goalProgress.paceStatus === "ON_TRACK"
+                ? "সঠিক গতিতে আছে"
+                : "লক্ষ্যের চেয়ে পিছিয়ে"}
+            </span>
+            {!editingGoal && (
+              <button
+                type="button"
+                onClick={() => setEditingGoal(true)}
+                className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-white px-2 py-1 text-[11px] font-semibold text-[#374151] hover:bg-[#f3f4f6] cursor-pointer"
+                id="edit-monthly-goal-btn"
+              >
+                <Pencil className="w-3 h-3" />
+                লক্ষ্য এডিট
+              </button>
+            )}
+          </div>
+        </div>
+
+        {editingGoal && (
+          <form
+            onSubmit={handleSaveGoal}
+            className="px-4 py-2.5 bg-[#f9fafb] border-b border-[#d1d5db] flex flex-wrap items-end gap-3 text-xs"
+          >
+            <div>
+              <label className="block text-[11px] font-medium text-[#374151] mb-1">
+                মাসিক নগদ আয়ের লক্ষ্য (৳)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={incomeTargetDraft}
+                onChange={(e) => setIncomeTargetDraft(e.target.value)}
+                className="ledger-input py-1 px-2 text-xs w-36 num"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-[#374151] mb-1">
+                মাসিক নিট লাভের লক্ষ্য (৳)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={500}
+                value={profitTargetDraft}
+                onChange={(e) => setProfitTargetDraft(e.target.value)}
+                className="ledger-input py-1 px-2 text-xs w-36 num"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="submit"
+                className="ledger-btn-primary py-1 px-2.5 text-xs"
+              >
+                <Check className="w-3.5 h-3.5" />
+                সংরক্ষণ
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIncomeTargetDraft(String(goalConfig.incomeTarget));
+                  setProfitTargetDraft(String(goalConfig.profitTarget));
+                  setEditingGoal(false);
+                }}
+                className="ledger-btn-secondary py-1 px-2 text-xs"
+              >
+                <X className="w-3.5 h-3.5" />
+                বাতিল
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#e5e7eb]">
+          {/* Cash Income Goal */}
+          <div className="p-3.5 space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#374151]">
+                মাসিক নগদ আয় (Cash Income)
+              </span>
+              <span className="text-xs font-bold text-[#111827] num">
+                {formatBDT(goalProgress.monthCashIncome)} / {formatBDT(goalProgress.incomeTarget)}{" "}
+                <span className="text-[#0f766e]">({goalProgress.incomeProgressPct}%)</span>
+              </span>
+            </div>
+            <div className="h-2.5 w-full bg-[#f3f4f6] border border-[#e5e7eb] rounded-[2px] overflow-hidden">
+              <div
+                className="h-full bg-[#0f766e]"
+                style={{ width: `${Math.min(100, goalProgress.incomeProgressPct)}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4b5563] num">
+              <span>দৈনিক গড়: {formatBDT(goalProgress.currentDailyIncomeAvg)}</span>
+              <span>
+                বাকি দিনগুলোতে প্রয়োজন:{" "}
+                <strong className="text-[#111827]">
+                  {formatBDT(goalProgress.requiredDailyIncomeRemaining)}/দিন
+                </strong>
+              </span>
+              <span>মাস শেষে অনুমান: {formatBDT(goalProgress.projectedMonthEndIncome)}</span>
+            </div>
+          </div>
+
+          {/* Repair Net Profit Goal */}
+          <div className="p-3.5 space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#374151]">
+                রিপেয়ার নিট লাভ (Service − Parts)
+              </span>
+              <span className="text-xs font-bold text-[#111827] num">
+                {formatBDT(goalProgress.monthRepairProfit)} / {formatBDT(goalProgress.profitTarget)}{" "}
+                <span className="text-[#15803d]">({goalProgress.profitProgressPct}%)</span>
+              </span>
+            </div>
+            <div className="h-2.5 w-full bg-[#f3f4f6] border border-[#e5e7eb] rounded-[2px] overflow-hidden">
+              <div
+                className="h-full bg-[#15803d]"
+                style={{ width: `${Math.min(100, goalProgress.profitProgressPct)}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4b5563] num">
+              <span>দৈনিক গড়: {formatBDT(goalProgress.currentDailyProfitAvg)}</span>
+              <span>
+                বাকি দিনগুলোতে প্রয়োজন:{" "}
+                <strong className="text-[#111827]">
+                  {formatBDT(goalProgress.requiredDailyProfitRemaining)}/দিন
+                </strong>
+              </span>
+              <span>মাস শেষে অনুমান: {formatBDT(goalProgress.projectedMonthEndProfit)}</span>
+            </div>
+          </div>
         </div>
       </section>
 
