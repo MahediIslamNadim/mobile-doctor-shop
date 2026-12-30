@@ -5,6 +5,7 @@ import {
   Award,
   BarChart3,
   Calendar,
+  CalendarDays,
   Clock,
   FileSpreadsheet,
   Printer,
@@ -25,6 +26,7 @@ import {
   computeTurnaroundAnalytics,
   formatTurnaroundDuration,
 } from "@/lib/turnaroundAnalytics";
+import { computeWeekdayAnalytics } from "@/lib/weekdayAnalytics";
 import { formatBDT } from "@/lib/format";
 import {
   CATEGORY_SHORT_LABELS,
@@ -71,6 +73,16 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
   const tatReport = useMemo(
     () => computeTurnaroundAnalytics(jobs, selectedPeriod),
     [jobs, selectedPeriod]
+  );
+
+  const weekdayReport = useMemo(
+    () => computeWeekdayAnalytics(jobs, transactions, selectedPeriod),
+    [jobs, transactions, selectedPeriod]
+  );
+
+  const maxWeekdayIncome = Math.max(
+    1,
+    ...weekdayReport.days.map((d) => d.cashIncome)
   );
 
   const maxBrandProfit = Math.max(
@@ -880,6 +892,119 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Weekday Workshop Demand & Peak Revenue Analytics */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="px-3.5 py-2.5 border-b border-[#d1d5db] bg-[#f9fafb] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <CalendarDays className="w-4 h-4 text-[#0f766e]" />
+            <div>
+              <h3 className="text-xs font-bold text-[#111827]">
+                বার-ভিত্তিক কাজের চাপ ও পিক-ডে বিশ্লেষণ (Weekday Demand & Peak Revenue)
+              </h3>
+              <p className="text-[11px] text-[#4b5563]">
+                শনি–শুক্র কোন বারে সবচেয়ে বেশি জব ও নগদ আয় হচ্ছে এবং ভারী IC কাজের জন্য ফাঁকা দিন কোনটি
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {weekdayReport.peakByIncome && (
+              <span className="px-2 py-0.5 rounded-[4px] bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] font-semibold">
+                পিক-ডে (আয়): {weekdayReport.peakByIncome.shortBn}
+              </span>
+            )}
+            {weekdayReport.peakByJobs && (
+              <span className="px-2 py-0.5 rounded-[4px] bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] font-semibold">
+                সর্বোচ্চ জব: {weekdayReport.peakByJobs.shortBn} ({weekdayReport.peakByJobs.jobCount}টি)
+              </span>
+            )}
+            {weekdayReport.quietestDay && (
+              <span className="px-2 py-0.5 rounded-[4px] bg-[#f3f4f6] border border-[#d1d5db] text-[#374151]">
+                সবচেয়ে ফাঁকা: {weekdayReport.quietestDay.shortBn}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {weekdayReport.totalJobs === 0 && weekdayReport.totalIncome === 0 ? (
+          <div className="px-4 py-6 text-center text-[12px] text-[#6b7280]">
+            এই সময়কালে বার-ভিত্তিক বিশ্লেষণ দেখানোর মতো জব বা আয় নেই।
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[12px] min-w-[640px]">
+              <thead>
+                <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                  <th className="py-2 px-3">বার (Weekday)</th>
+                  <th className="py-2 px-2 text-right">জব সংখ্যা</th>
+                  <th className="py-2 px-2 text-right">গড় জব বিল</th>
+                  <th className="py-2 px-2 text-right">নগদ আয়</th>
+                  <th className="py-2 px-2 text-right">রিপেয়ার নিট লাভ</th>
+                  <th className="py-2 px-3 w-44">আয়ের অনুপাত</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e5e7eb]">
+                {weekdayReport.days.map((row) => {
+                  const isPeak =
+                    weekdayReport.peakByIncome?.dayIndex === row.dayIndex &&
+                    row.cashIncome > 0;
+                  const barW =
+                    row.cashIncome > 0
+                      ? Math.max(3, Math.round((row.cashIncome / maxWeekdayIncome) * 100))
+                      : 0;
+                  return (
+                    <tr
+                      key={row.dayIndex}
+                      className={isPeak ? "bg-[#f0fdfa]" : "hover:bg-[#f9fafb]"}
+                    >
+                      <td className="py-2 px-3 font-semibold text-[#111827]">
+                        {row.labelBn}
+                        {isPeak && (
+                          <span className="ml-1.5 inline-block rounded-[4px] border border-[#99f6e4] bg-white px-1.5 text-[10px] font-bold text-[#0f766e]">
+                            Peak
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-2 text-right num text-[#374151]">
+                        {row.jobCount}{" "}
+                        <span className="text-[10px] text-[#6b7280]">
+                          ({row.jobSharePct}%)
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-right num text-[#4b5563]">
+                        {row.jobCount > 0 ? formatBDT(row.avgJobValue) : "—"}
+                      </td>
+                      <td className="py-2 px-2 text-right num font-semibold text-[#15803d]">
+                        {formatBDT(row.cashIncome)}
+                      </td>
+                      <td
+                        className={`py-2 px-2 text-right num font-semibold ${
+                          row.repairProfit >= 0 ? "text-[#0f766e]" : "text-[#b91c1c]"
+                        }`}
+                      >
+                        {formatBDT(row.repairProfit)}
+                      </td>
+                      <td className="py-2 px-3">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-2.5 bg-[#f3f4f6] border border-[#e5e7eb] rounded-[2px] overflow-hidden">
+                            <div
+                              className={`h-full ${isPeak ? "bg-[#0f766e]" : "bg-[#15803d]"}`}
+                              style={{ width: `${barW}%` }}
+                            />
+                          </div>
+                          <span className="num text-[10px] text-[#4b5563] w-8 text-right">
+                            {row.incomeSharePct}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
