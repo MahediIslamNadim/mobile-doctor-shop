@@ -31,6 +31,7 @@ import {
 import { todayDateKey } from "@/lib/format";
 import { WHATSAPP_TEMPLATE_PLACEHOLDERS } from "@/lib/receiptTemplates";
 import { runDataHealthAudit } from "@/lib/dataHealthAudit";
+import { WorkshopAssetsPanel } from "./WorkshopAssetsPanel";
 import {
   DEFAULT_WHATSAPP_RECEIPT_TEMPLATE,
   LedgerBackupPayload,
@@ -1134,6 +1135,8 @@ export function SettingsBackupView() {
           </div>
         )}
       </section>
+
+      <WorkshopAssetsPanel />
     </div>
   );
 }
