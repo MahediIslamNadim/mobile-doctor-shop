@@ -11,6 +11,7 @@ import {
   Printer,
   ShieldAlert,
   Smartphone,
+  Store,
   Receipt,
   TrendingUp,
   Wallet,
@@ -30,6 +31,7 @@ import {
 } from "@/lib/turnaroundAnalytics";
 import { computeWeekdayAnalytics } from "@/lib/weekdayAnalytics";
 import { computeExpenseAnalytics } from "@/lib/expenseAnalytics";
+import { computeChannelAnalytics } from "@/lib/channelAnalytics";
 import { formatBDT } from "@/lib/format";
 import {
   CATEGORY_SHORT_LABELS,
@@ -86,6 +88,11 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
   const expenseReport = useMemo(
     () => computeExpenseAnalytics(jobs, transactions, selectedPeriod, 5),
     [jobs, transactions, selectedPeriod]
+  );
+
+  const channelReport = useMemo(
+    () => computeChannelAnalytics(jobs, jobEvents, selectedPeriod),
+    [jobs, jobEvents, selectedPeriod]
   );
 
   const maxWeekdayIncome = Math.max(
@@ -1211,6 +1218,226 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
           )}
         </section>
       </div>
+
+      {/* Retail vs. B2B Channel Profitability & Mix Comparison */}
+      <section
+        id="channel-comparison-section"
+        className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden"
+      >
+        <div className="px-3.5 py-2.5 border-b border-[#d1d5db] bg-[#f9fafb] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Store className="w-4 h-4 text-[#0f766e]" />
+            <div>
+              <h3 className="text-xs font-bold text-[#111827]">
+                রিটেইল বনাম B2B চ্যানেল বিশ্লেষণ (Retail vs. B2B Profitability)
+              </h3>
+              <p className="text-[11px] text-[#4b5563]">
+                সরাসরি গ্রাহক (Walk-in) ও পার্টনার দোকানদার (B2B) কাজের গড় লাভ, মার্জিন, আদায় হার ও ৬ মাসের ট্রেন্ড
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="num px-2 py-0.5 rounded-[4px] bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] font-semibold">
+              B2B নিট লাভ শেয়ার: {channelReport.b2b.profitSharePct}%
+            </span>
+            {channelReport.higherProfitPerJobChannel &&
+              channelReport.higherProfitPerJobChannel !== "TIE" && (
+                <span className="px-2 py-0.5 rounded-[4px] bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] font-semibold">
+                  জবপ্রতি বেশি লাভ:{" "}
+                  {channelReport.higherProfitPerJobChannel === "B2B"
+                    ? "B2B পার্টনার"
+                    : "রিটেইল"}
+                </span>
+              )}
+          </div>
+        </div>
+
+        {channelReport.totalBillableJobs === 0 ? (
+          <div className="px-4 py-6 text-center text-xs text-[#6b7280]">
+            এই সময়কালে রিটেইল বনাম B2B চ্যানেল তুলনার মতো বিলযোগ্য জব পাওয়া যায়নি।
+          </div>
+        ) : (
+          <div className="space-y-0">
+            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#e5e7eb]">
+              {/* Side-by-side Channel Metrics Table */}
+              <div className="lg:col-span-7 overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#f3f4f6] border-b border-[#d1d5db] text-[11px] font-semibold text-[#374151]">
+                      <th className="py-2 px-3">মেট্রিক</th>
+                      <th className="py-2 px-3 text-right">রিটেইল (Walk-in)</th>
+                      <th className="py-2 px-3 text-right">B2B পার্টনার</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e7eb] num">
+                    <tr className="hover:bg-[#f9fafb]">
+                      <td className="py-2 px-3 font-medium text-[#374151]">
+                        বিলযোগ্য জব (রিটার্ন হার)
+                      </td>
+                      <td className="py-2 px-3 text-right font-semibold text-[#111827]">
+                        {channelReport.retail.billableJobs}টি{" "}
+                        <span className="text-[10px] font-normal text-[#6b7280]">
+                          ({channelReport.retail.returnRatePct}% রিটার্ন)
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right font-semibold text-[#111827]">
+                        {channelReport.b2b.billableJobs}টি{" "}
+                        <span className="text-[10px] font-normal text-[#6b7280]">
+                          ({channelReport.b2b.returnRatePct}% রিটার্ন)
+                        </span>
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-[#f9fafb]">
+                      <td className="py-2 px-3 font-medium text-[#374151]">
+                        মোট বিল ও শেয়ার
+                      </td>
+                      <td className="py-2 px-3 text-right font-semibold text-[#111827]">
+                        {formatBDT(channelReport.retail.revenue)}{" "}
+                        <span className="text-[10px] font-normal text-[#6b7280]">
+                          ({channelReport.retail.revenueSharePct}%)
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right font-semibold text-[#111827]">
+                        {formatBDT(channelReport.b2b.revenue)}{" "}
+                        <span className="text-[10px] font-normal text-[#6b7280]">
+                          ({channelReport.b2b.revenueSharePct}%)
+                        </span>
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-[#f9fafb]">
+                      <td className="py-2 px-3 font-medium text-[#374151]">
+                        নিট লাভ ও মার্জিন
+                      </td>
+                      <td className="py-2 px-3 text-right font-bold text-[#0f766e]">
+                        {formatBDT(channelReport.retail.netProfit)}{" "}
+                        <span className="text-[10px] font-semibold text-[#4b5563]">
+                          ({channelReport.retail.grossMarginPct}%)
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right font-bold text-[#0f766e]">
+                        {formatBDT(channelReport.b2b.netProfit)}{" "}
+                        <span className="text-[10px] font-semibold text-[#4b5563]">
+                          ({channelReport.b2b.grossMarginPct}%)
+                        </span>
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-[#f9fafb]">
+                      <td className="py-2 px-3 font-medium text-[#374151]">
+                        গড় বিল / জবপ্রতি নিট লাভ
+                      </td>
+                      <td className="py-2 px-3 text-right text-[#111827]">
+                        {formatBDT(channelReport.retail.avgTicket)} /{" "}
+                        <span className="font-bold text-[#15803d]">
+                          {formatBDT(channelReport.retail.avgNetProfit)}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right text-[#111827]">
+                        {formatBDT(channelReport.b2b.avgTicket)} /{" "}
+                        <span className="font-bold text-[#15803d]">
+                          {formatBDT(channelReport.b2b.avgNetProfit)}
+                        </span>
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-[#f9fafb]">
+                      <td className="py-2 px-3 font-medium text-[#374151]">
+                        আদায় হার ও বকেয়া
+                      </td>
+                      <td className="py-2 px-3 text-right">
+                        <span className="font-semibold text-[#111827]">
+                          {channelReport.retail.collectionRatePct}%
+                        </span>{" "}
+                        <span className="text-[10px] text-[#b91c1c]">
+                          (বাকি {formatBDT(channelReport.retail.dueAmount)})
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right">
+                        <span className="font-semibold text-[#111827]">
+                          {channelReport.b2b.collectionRatePct}%
+                        </span>{" "}
+                        <span className="text-[10px] text-[#b91c1c]">
+                          (বাকি {formatBDT(channelReport.b2b.dueAmount)})
+                        </span>
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-[#f9fafb]">
+                      <td className="py-2 px-3 font-medium text-[#374151]">
+                        ওয়ারেন্টি ক্লেইম
+                      </td>
+                      <td className="py-2 px-3 text-right text-[#374151]">
+                        {channelReport.retail.warrantyClaims}টি
+                      </td>
+                      <td className="py-2 px-3 text-right text-[#374151]">
+                        {channelReport.b2b.warrantyClaims}টি
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 6-Month Retail vs B2B Profit Mix */}
+              <div className="lg:col-span-5 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-[#111827]">
+                    মাসিক B2B বনাম রিটেইল নিট লাভ শেয়ার (সর্বশেষ ৬ মাস)
+                  </span>
+                </div>
+                {channelReport.monthlyMix.length === 0 ? (
+                  <div className="text-xs text-[#6b7280] py-4 text-center">
+                    মাসিক ট্রেন্ড দেখানোর মতো ডেটা নেই।
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {channelReport.monthlyMix.map((row) => (
+                      <div key={row.monthKey} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] num">
+                          <span className="font-mono font-semibold text-[#374151]">
+                            {row.monthKey}
+                          </span>
+                          <span className="text-[#4b5563]">
+                            রিটেইল {formatBDT(row.retailProfit)} · B2B{" "}
+                            <span className="font-bold text-[#0f766e]">
+                              {formatBDT(row.b2bProfit)} ({row.b2bProfitSharePct}%)
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-2 w-full bg-[#e5e7eb] rounded-[3px] overflow-hidden flex">
+                          <div
+                            className="h-full bg-[#4b5563]"
+                            style={{
+                              width: `${Math.max(0, 100 - row.b2bProfitSharePct)}%`,
+                            }}
+                            title={`রিটেইল: ${100 - row.b2bProfitSharePct}%`}
+                          />
+                          <div
+                            className="h-full bg-[#0f766e]"
+                            style={{ width: `${row.b2bProfitSharePct}%` }}
+                            title={`B2B: ${row.b2bProfitSharePct}%`}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    <div className="flex items-center gap-3 pt-1 text-[10px] text-[#4b5563]">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2 rounded-[2px] bg-[#4b5563] inline-block" />
+                        রিটেইল
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-2 rounded-[2px] bg-[#0f766e] inline-block" />
+                        B2B পার্টনার
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Strategic Channel Insight Bar */}
+            <div className="px-3.5 py-2 border-t border-[#99f6e4] bg-[#f0fdfa] text-[11px] font-medium text-[#0f766e]">
+              {channelReport.insightBn}
+            </div>
+          </div>
+        )}
+      </section>
 
       <CashbookStatementModal
         open={statementOpen}
