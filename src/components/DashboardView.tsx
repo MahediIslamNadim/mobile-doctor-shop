@@ -22,6 +22,7 @@ import {
   Target,
   Wrench,
   X,
+  Smartphone,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import {
@@ -62,6 +63,7 @@ import { BenchMonitorModal } from "./BenchMonitorModal";
 import { BenchBoardModal } from "./BenchBoardModal";
 import { ServiceRateCardModal } from "./ServiceRateCardModal";
 import { CashDrawerModal } from "./CashDrawerModal";
+import { MfsLedgerModal } from "./MfsLedgerModal";
 import { RecurringBillsModal } from "./RecurringBillsModal";
 import { RepairCasebookModal } from "./RepairCasebookModal";
 import { loadRepairCasebook } from "@/lib/repairCasebook";
@@ -95,6 +97,7 @@ export function DashboardView({
   const [benchBoardOpen, setBenchBoardOpen] = useState(false);
   const [rateCardOpen, setRateCardOpen] = useState(false);
   const [cashDrawerOpen, setCashDrawerOpen] = useState(false);
+  const [mfsLedgerOpen, setMfsLedgerOpen] = useState(false);
   const [recurringBillsOpen, setRecurringBillsOpen] = useState(false);
   const [casebookOpen, setCasebookOpen] = useState(false);
   const [casebookCount, setCasebookCount] = useState(0);
@@ -390,6 +393,16 @@ export function DashboardView({
             >
               <Banknote className="w-3.5 h-3.5 text-[#0f766e]" />
               ক্যাশ গণনা
+            </button>
+            <button
+              type="button"
+              onClick={() => setMfsLedgerOpen(true)}
+              className="ledger-btn-secondary py-1.5 px-2.5 text-xs"
+              id="open-mfs-ledger-btn"
+              title="বিকাশ / নগদ / রকেট ও ব্যাংক রিকনসিলিয়েশন খাতা"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-[#0f766e]" />
+              MFS / বিকাশ
             </button>
             <button
               type="button"
@@ -1206,6 +1219,11 @@ export function DashboardView({
       <CashDrawerModal
         open={cashDrawerOpen}
         onClose={() => setCashDrawerOpen(false)}
+      />
+
+      <MfsLedgerModal
+        open={mfsLedgerOpen}
+        onClose={() => setMfsLedgerOpen(false)}
       />
 
       <RecurringBillsModal
