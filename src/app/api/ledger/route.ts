@@ -18,7 +18,11 @@ export async function GET(req: NextRequest) {
   if (!isRequestAuthenticated(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return NextResponse.json(readServerStore());
+  return NextResponse.json(readServerStore(), {
+    headers: {
+      "Cache-Control": "no-store",
+    },
+  });
 }
 
 export async function PUT(req: NextRequest) {
@@ -36,6 +40,24 @@ export async function PUT(req: NextRequest) {
     }
 
     const prev = readServerStore();
+
+    // Optional optimistic concurrency guard for multi-tab safety (fully backward-compatible)
+    const expectedUpdatedAt = req.headers.get("x-ledger-expected-updated-at")?.trim();
+    if (
+      expectedUpdatedAt &&
+      prev.updated_at &&
+      expectedUpdatedAt !== prev.updated_at
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "অন্য একটি ট্যাব বা ডিভাইস থেকে ইতিমধ্যে নতুন ডাটা সেভ হয়েছে। পেজ রিলোড করে আবার চেষ্টা করুন।",
+          server_updated_at: prev.updated_at,
+        },
+        { status: 409 }
+      );
+    }
+
     const nextState = body as ServerLedgerState;
     const auditEvents = detectSensitiveLedgerChanges(prev, nextState);
 

@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { todayDateKey } from "@/lib/format";
 import { createDefaultSettings, createSeedDataset } from "@/lib/seed";
 import { CashTransaction, InventoryPart, JobEvent, RepairJob, ShopSettings } from "@/lib/types";
 
@@ -40,16 +42,137 @@ function ensureDirs(): void {
   fs.mkdirSync(getUploadsDir(), { recursive: true });
 }
 
+/**
+ * Writes UTF-8 content atomically using a unique temp file + fsync + rename.
+ * Prevents concurrent writes from clobbering a shared `.tmp` file or leaving
+ * half-written JSON on power loss.
+ */
+export function writeFileAtomically(targetPath: string, content: string): void {
+  const dir = path.dirname(targetPath);
+  const base = path.basename(targetPath);
+  const uniqueSuffix = `${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString("hex")}`;
+  const tmpPath = path.join(dir, `.${base}.${uniqueSuffix}.tmp`);
+
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(tmpPath, "w", 0o600);
+    fs.writeFileSync(fd, content, "utf8");
+    try {
+      fs.fsyncSync(fd);
+    } catch {
+      // Some virtual filesystems do not support fsync; continue safely.
+    }
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tmpPath, targetPath);
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      if (fs.existsSync(tmpPath)) {
+        fs.unlinkSync(tmpPath);
+      }
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
+}
+
+function normalizeParsedState(parsed: Partial<ServerLedgerState>): ServerLedgerState {
+  const defaults = createDefaultSettings();
+  return {
+    jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
+    job_events:
+      parsed.job_events && typeof parsed.job_events === "object"
+        ? parsed.job_events
+        : {},
+    transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+    inventory_parts: Array.isArray(parsed.inventory_parts)
+      ? parsed.inventory_parts
+      : [],
+    settings: {
+      ...defaults,
+      ...(parsed.settings || {}),
+      rules: {
+        ...defaults.rules,
+        ...(parsed.settings?.rules || {}),
+      },
+    },
+    updated_at: parsed.updated_at || new Date().toISOString(),
+  };
+}
+
+function isValidParsedLedgerObject(value: unknown): value is Partial<ServerLedgerState> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  return Array.isArray(obj.jobs) && Array.isArray(obj.transactions);
+}
+
+/**
+ * Quarantines a corrupted DB file so shop records are never silently discarded.
+ */
+function quarantineCorruptDb(dbPath: string): void {
+  try {
+    if (!fs.existsSync(dbPath)) return;
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const corruptPath = path.join(
+      path.dirname(dbPath),
+      `mobile-doctor-db.corrupt-${stamp}.json`
+    );
+    fs.renameSync(dbPath, corruptPath);
+  } catch {
+    // non-fatal
+  }
+}
+
+/**
+ * Attempts to recover the newest valid JSON snapshot from `./data/backups/`.
+ */
+export function recoverFromLatestBackup(): ServerLedgerState | null {
+  try {
+    const backupsDir = getBackupsDir();
+    if (!fs.existsSync(backupsDir)) return null;
+    const files = fs
+      .readdirSync(backupsDir)
+      .filter((f) => f.endsWith(".json") && !f.startsWith("."))
+      .sort()
+      .reverse();
+
+    for (const file of files) {
+      try {
+        const raw = fs.readFileSync(path.join(backupsDir, file), "utf8");
+        const parsed: unknown = JSON.parse(raw);
+        if (isValidParsedLedgerObject(parsed)) {
+          return normalizeParsedState(parsed);
+        }
+      } catch {
+        // Skip corrupt backup and try the next older snapshot
+      }
+    }
+  } catch {
+    // non-fatal
+  }
+  return null;
+}
+
 function writeDailySnapshot(jsonPayload: string): void {
   try {
     const backupsDir = getBackupsDir();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayDateKey();
     const snapPath = path.join(backupsDir, `${today}.json`);
-    fs.writeFileSync(snapPath, jsonPayload, "utf8");
+    writeFileAtomically(snapPath, jsonPayload);
 
     const files = fs
       .readdirSync(backupsDir)
-      .filter((f) => f.endsWith(".json"))
+      .filter((f) => f.endsWith(".json") && !f.startsWith("."))
       .sort();
     if (files.length > 30) {
       for (const old of files.slice(0, files.length - 30)) {
@@ -69,6 +192,11 @@ export function readServerStore(): ServerLedgerState {
   ensureDirs();
   const dbPath = getDbPath();
   if (!fs.existsSync(dbPath)) {
+    const recovered = recoverFromLatestBackup();
+    if (recovered) {
+      writeServerStore(recovered);
+      return recovered;
+    }
     const seed = createSeedDataset();
     const initial: ServerLedgerState = {
       jobs: seed.jobs,
@@ -84,33 +212,20 @@ export function readServerStore(): ServerLedgerState {
 
   try {
     const raw = fs.readFileSync(dbPath, "utf8");
-    const parsed = JSON.parse(raw) as Partial<ServerLedgerState>;
-    const defaults = createDefaultSettings();
-    return {
-      jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
-      job_events:
-        parsed.job_events && typeof parsed.job_events === "object"
-          ? parsed.job_events
-          : {},
-      transactions: Array.isArray(parsed.transactions)
-        ? parsed.transactions
-        : [],
-      inventory_parts: Array.isArray(parsed.inventory_parts)
-        ? parsed.inventory_parts
-        : [],
-      settings: {
-        ...defaults,
-        ...(parsed.settings || {}),
-        rules: {
-          ...defaults.rules,
-          ...(parsed.settings?.rules || {}),
-        },
-      },
-      updated_at: parsed.updated_at || new Date().toISOString(),
-    };
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidParsedLedgerObject(parsed)) {
+      throw new Error("Invalid ledger JSON structure");
+    }
+    return normalizeParsedState(parsed);
   } catch {
+    quarantineCorruptDb(dbPath);
+    const recovered = recoverFromLatestBackup();
+    if (recovered) {
+      writeServerStore(recovered);
+      return recovered;
+    }
     const seed = createSeedDataset();
-    return {
+    const fallback: ServerLedgerState = {
       jobs: seed.jobs,
       job_events: seed.job_events,
       transactions: seed.transactions,
@@ -118,6 +233,8 @@ export function readServerStore(): ServerLedgerState {
       settings: seed.settings,
       updated_at: new Date().toISOString(),
     };
+    writeServerStore(fallback);
+    return fallback;
   }
 }
 
@@ -137,9 +254,7 @@ export function writeServerStore(next: ServerLedgerState): ServerLedgerState {
 
   const json = JSON.stringify(payload, null, 2);
   const dbPath = getDbPath();
-  const tmpPath = `${dbPath}.tmp`;
-  fs.writeFileSync(tmpPath, json, "utf8");
-  fs.renameSync(tmpPath, dbPath);
+  writeFileAtomically(dbPath, json);
   writeDailySnapshot(json);
   return payload;
 }
