@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Search,
   ShoppingCart,
+  Tag,
   Trash2,
   X,
 } from "lucide-react";
@@ -42,6 +43,7 @@ import { SpecialOrdersModal } from "./SpecialOrdersModal";
 import { DonorBoardModal } from "./DonorBoardModal";
 import { computeDonorBoardSummary, loadDonorBoards } from "@/lib/donorBoards";
 import { PartsRmaModal } from "./PartsRmaModal";
+import { PartsPriceWatchModal } from "./PartsPriceWatchModal";
 import { computePartsRmaSummary, loadPartsRma } from "@/lib/partsRma";
 import { computeSpecialOrderSummary, loadSpecialOrders } from "@/lib/specialOrders";
 import {
@@ -74,6 +76,7 @@ export function InventoryView() {
   const [donorBoardModalOpen, setDonorBoardModalOpen] = useState(false);
   const [usableDonorBoardCount, setUsableDonorBoardCount] = useState(0);
   const [partsRmaModalOpen, setPartsRmaModalOpen] = useState(false);
+  const [priceWatchModalOpen, setPriceWatchModalOpen] = useState(false);
   const [openRmaCount, setOpenRmaCount] = useState(0);
   const [expiringRmaCount, setExpiringRmaCount] = useState(0);
 
@@ -304,6 +307,16 @@ export function InventoryView() {
                   {openRmaCount}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPriceWatchModalOpen(true)}
+              className="ledger-btn-secondary py-1.5 px-2.5 text-xs"
+              id="open-parts-price-watch-btn"
+              title="হোলসেল পার্টস রেট ওয়াচ ও সাপ্লায়ার তুলনা"
+            >
+              <Tag className="w-3.5 h-3.5 text-[#0f766e]" />
+              রেট ওয়াচ
             </button>
             <button
               type="button"
@@ -1029,6 +1042,10 @@ export function InventoryView() {
           setOpenRmaCount(openCount);
           setExpiringRmaCount(expiringSoon);
         }}
+      />
+      <PartsPriceWatchModal
+        open={priceWatchModalOpen}
+        onClose={() => setPriceWatchModalOpen(false)}
       />
     </div>
   );
