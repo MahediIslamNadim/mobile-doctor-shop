@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
+const MAX_ID_TOKEN_LENGTH = 8192;
+const VERIFY_TIMEOUT_MS = 8000;
+
 interface LookupUser {
   email?: string;
   emailVerified?: boolean;
@@ -34,9 +37,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (!idToken) {
+  if (!idToken || idToken.length > MAX_ID_TOKEN_LENGTH) {
     return NextResponse.json(
-      { authorized: false, error: "ID token প্রয়োজন।" },
+      { authorized: false, error: "বৈধ ID token প্রয়োজন।" },
       { status: 400 }
     );
   }
@@ -51,6 +54,7 @@ export async function POST(req: NextRequest) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken }),
         cache: "no-store",
+        signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS),
       }
     );
 
