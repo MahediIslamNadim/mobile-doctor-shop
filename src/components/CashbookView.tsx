@@ -1,8 +1,15 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, Search, Trash2, X } from "lucide-react";
+import { Calendar, Download, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
+import { triggerFileDownload } from "@/lib/backup";
+import {
+  CashbookPeriodPreset,
+  buildCashbookCsv,
+  computeCashbookSummary,
+  filterCashbookTransactions,
+} from "@/lib/cashbookFilter";
 import { formatBDT, todayDateKey } from "@/lib/format";
 import {
   CATEGORY_LABELS,
@@ -14,11 +21,14 @@ import {
 } from "@/lib/types";
 
 export function CashbookView() {
-  const { transactions, jobs, createTransaction, deleteTransaction } = useLedger();
+  const { transactions, jobs, createTransaction, deleteTransaction, showToast } = useLedger();
 
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"ALL" | TransactionType>("ALL");
   const [catFilter, setCatFilter] = useState<"ALL" | TransactionCategory>("ALL");
+  const [periodPreset, setPeriodPreset] = useState<CashbookPeriodPreset>("ALL");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -31,32 +41,47 @@ export function CashbookView() {
   const [txDesc, setTxDesc] = useState("");
   const [txError, setTxError] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return transactions.filter((tx) => {
-      if (typeFilter !== "ALL" && tx.type !== typeFilter) return false;
-      if (catFilter !== "ALL" && tx.category !== catFilter) return false;
-      if (q) {
-        const match =
-          tx.id.toLowerCase().includes(q) ||
-          tx.description.toLowerCase().includes(q) ||
-          (tx.linked_job_id || "").toLowerCase().includes(q) ||
-          CATEGORY_LABELS[tx.category].toLowerCase().includes(q);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [transactions, query, typeFilter, catFilter]);
+  const today = todayDateKey();
 
-  const summary = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    for (const tx of filtered) {
-      if (tx.type === "income") income += tx.amount;
-      else expense += tx.amount;
-    }
-    return { income, expense, net: income - expense };
-  }, [filtered]);
+  const filtered = useMemo(
+    () =>
+      filterCashbookTransactions(transactions, {
+        query,
+        typeFilter,
+        catFilter,
+        periodPreset,
+        customFrom,
+        customTo,
+        today,
+      }),
+    [transactions, query, typeFilter, catFilter, periodPreset, customFrom, customTo, today]
+  );
+
+  const summary = useMemo(() => computeCashbookSummary(filtered), [filtered]);
+
+  const hasActiveFilters =
+    query.trim() !== "" ||
+    typeFilter !== "ALL" ||
+    catFilter !== "ALL" ||
+    periodPreset !== "ALL";
+
+  const handleResetFilters = () => {
+    setQuery("");
+    setTypeFilter("ALL");
+    setCatFilter("ALL");
+    setPeriodPreset("ALL");
+    setCustomFrom("");
+    setCustomTo("");
+  };
+
+  const handleExportCsv = () => {
+    if (filtered.length === 0) return;
+    const csv = buildCashbookCsv(filtered);
+    const suffix = periodPreset === "ALL" ? today : `${periodPreset.toLowerCase()}-${today}`;
+    const filename = `mobile-doctor-cashbook-${suffix}.csv`;
+    triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
+    showToast(`ক্যাশবুক CSV ডাউনলোড হয়েছে: ${filename}`);
+  };
 
   const handleOpenAdd = (defaultType: TransactionType) => {
     setTxType(defaultType);
@@ -97,23 +122,28 @@ export function CashbookView() {
       <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
         <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#d1d5db]">
           <div className="p-3.5">
-            <div className="text-[11px] text-[#4b5563]">
-              ফিল্টারকৃত মোট আয় (Income)
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#4b5563]">
+              <span>ফিল্টারকৃত মোট আয় (Income)</span>
+              <span className="num font-medium">{summary.incomeCount}টি</span>
             </div>
             <div className="num text-xl font-bold text-[#15803d] mt-0.5">
               {formatBDT(summary.income)}
             </div>
           </div>
           <div className="p-3.5">
-            <div className="text-[11px] text-[#4b5563]">
-              ফিল্টারকৃত মোট খরচ (Expense)
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#4b5563]">
+              <span>ফিল্টারকৃত মোট খরচ (Expense)</span>
+              <span className="num font-medium">{summary.expenseCount}টি</span>
             </div>
             <div className="num text-xl font-bold text-[#b91c1c] mt-0.5">
               {formatBDT(summary.expense)}
             </div>
           </div>
           <div className="p-3.5">
-            <div className="text-[11px] text-[#4b5563]">নিট ব্যালেন্স (আয় − খরচ)</div>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#4b5563]">
+              <span>নিট ব্যালেন্স (আয় − খরচ)</span>
+              <span className="num font-medium">মোট {summary.totalCount}টি</span>
+            </div>
             <div
               className={`num text-xl font-bold mt-0.5 ${
                 summary.net >= 0 ? "text-[#111827]" : "text-[#b91c1c]"
@@ -197,7 +227,88 @@ export function CashbookView() {
               <Plus className="w-3.5 h-3.5" />
               খরচ যোগ
             </button>
+
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filtered.length === 0}
+              className="ledger-btn-secondary py-1.5 px-2.5 text-xs disabled:opacity-50"
+              id="cashbook-export-csv-btn"
+              title="ফিল্টারকৃত ক্যাশবুক CSV ডাউনলোড করুন"
+            >
+              <Download className="w-3.5 h-3.5" />
+              CSV
+            </button>
           </div>
+        </div>
+
+        {/* Date Range Preset Strip */}
+        <div className="mt-2.5 pt-2.5 border-t border-[#e5e7eb] flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4b5563]">
+            <Calendar className="w-3.5 h-3.5 text-[#0f766e]" />
+            সময়কাল:
+          </span>
+          {(
+            [
+              ["ALL", "সব (All)"],
+              ["TODAY", "আজ"],
+              ["LAST_7_DAYS", "গত ৭ দিন"],
+              ["THIS_MONTH", "এই মাস"],
+              ["LAST_MONTH", "গত মাস"],
+              ["CUSTOM", "কাস্টম তারিখ"],
+            ] as const
+          ).map(([preset, label]) => {
+            const active = periodPreset === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                id={`cashbook-period-${preset.toLowerCase()}`}
+                onClick={() => setPeriodPreset(preset)}
+                className={`px-2 py-1 rounded-[4px] border text-[11px] font-medium cursor-pointer transition-colors ${
+                  active
+                    ? "bg-[#0f766e] border-[#0f766e] text-white"
+                    : "bg-white border-[#d1d5db] text-[#374151] hover:bg-[#f3f4f6]"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+
+          {periodPreset === "CUSTOM" && (
+            <div className="flex flex-wrap items-center gap-1.5 ml-0 sm:ml-1">
+              <input
+                type="date"
+                id="cashbook-date-from"
+                className="ledger-input py-1 text-[11px] num w-auto"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                aria-label="শুরুর তারিখ"
+              />
+              <span className="text-[11px] text-[#4b5563]">থেকে</span>
+              <input
+                type="date"
+                id="cashbook-date-to"
+                className="ledger-input py-1 text-[11px] num w-auto"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                aria-label="শেষ তারিখ"
+              />
+            </div>
+          )}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              id="cashbook-reset-filters-btn"
+              onClick={handleResetFilters}
+              className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[#d1d5db] bg-[#f9fafb] text-[11px] font-medium text-[#374151] hover:bg-[#e5e7eb] cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              রিসেট
+            </button>
+          )}
         </div>
       </section>
 

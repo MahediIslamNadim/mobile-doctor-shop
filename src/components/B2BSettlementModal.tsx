@@ -43,15 +43,18 @@ export function B2BSettlementModal({
   );
   const [copied, setCopied] = useState(false);
 
+  const partnerKey = partner?.key ?? null;
+  const partnerTotalDue = partner?.totalDue ?? 0;
+
   useEffect(() => {
-    if (partner) {
-      setAmountInput(partner.totalDue > 0 ? String(partner.totalDue) : "");
+    if (partnerKey) {
+      setAmountInput(partnerTotalDue > 0 ? String(partnerTotalDue) : "");
       setPaymentMethod(B2B_PAYMENT_METHODS[0]);
       setCustomNote("");
       setCompletedPlan(null);
       setCopied(false);
     }
-  }, [partner?.key]);
+  }, [partnerKey, partnerTotalDue]);
 
   const numericAmount = Number(amountInput) || 0;
 
