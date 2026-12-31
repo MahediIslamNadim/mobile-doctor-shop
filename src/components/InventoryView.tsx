@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   Download,
   Coins,
+  Cpu,
   Edit3,
   Layers,
   Minus,
@@ -37,6 +38,8 @@ import { InventoryAuditModal } from "./InventoryAuditModal";
 import { SupplierDirectoryModal } from "./SupplierDirectoryModal";
 import { StockInInvoiceModal } from "./StockInInvoiceModal";
 import { SpecialOrdersModal } from "./SpecialOrdersModal";
+import { DonorBoardModal } from "./DonorBoardModal";
+import { computeDonorBoardSummary, loadDonorBoards } from "@/lib/donorBoards";
 import { computeSpecialOrderSummary, loadSpecialOrders } from "@/lib/specialOrders";
 import {
   InventoryPart,
@@ -65,10 +68,13 @@ export function InventoryView() {
   const [stockInModalOpen, setStockInModalOpen] = useState(false);
   const [specialOrdersModalOpen, setSpecialOrdersModalOpen] = useState(false);
   const [activeSpecialOrderCount, setActiveSpecialOrderCount] = useState(0);
+  const [donorBoardModalOpen, setDonorBoardModalOpen] = useState(false);
+  const [usableDonorBoardCount, setUsableDonorBoardCount] = useState(0);
 
   useEffect(() => {
     const loaded = loadSpecialOrders();
     setActiveSpecialOrderCount(computeSpecialOrderSummary(loaded).activeCount);
+    setUsableDonorBoardCount(computeDonorBoardSummary(loadDonorBoards()).usableBoards);
   }, []);
 
   // Modal state
@@ -296,6 +302,21 @@ export function InventoryView() {
             >
               <ClipboardCheck className="w-3.5 h-3.5 text-[#0f766e]" />
               স্টক-টেক অডিট
+            </button>
+            <button
+              type="button"
+              onClick={() => setDonorBoardModalOpen(true)}
+              className="ledger-btn-secondary text-xs py-1.5"
+              id="inventory-donor-boards-btn"
+              title="ডোনার মাদারবোর্ড ও স্যালভেজ আইসি রেজিস্টার"
+            >
+              <Cpu className="w-3.5 h-3.5 text-[#0f766e]" />
+              ডোনার বোর্ড
+              {usableDonorBoardCount > 0 && (
+                <span className="num rounded-[3px] bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] px-1 text-[10px] font-bold">
+                  {usableDonorBoardCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -961,6 +982,11 @@ export function InventoryView() {
         open={specialOrdersModalOpen}
         onClose={() => setSpecialOrdersModalOpen(false)}
         onActiveCountChange={setActiveSpecialOrderCount}
+      />
+      <DonorBoardModal
+        open={donorBoardModalOpen}
+        onClose={() => setDonorBoardModalOpen(false)}
+        onUsableCountChange={setUsableDonorBoardCount}
       />
     </div>
   );
