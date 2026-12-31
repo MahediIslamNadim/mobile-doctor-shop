@@ -42,6 +42,7 @@ import { CashbookStatementModal } from "./CashbookStatementModal";
 import { MoMComparisonPanel } from "./MoMComparisonPanel";
 import { MonthlyCalendarPanel } from "./MonthlyCalendarPanel";
 import { QualityAuditPanel } from "./QualityAuditPanel";
+import { MarginTiersPanel } from "./MarginTiersPanel";
 
 interface AnalyticsViewProps {
   onOpenBalanceSheet: (period: AnalyticsPeriodFilter) => void;
@@ -1457,6 +1458,8 @@ export function AnalyticsView({ onOpenBalanceSheet }: AnalyticsViewProps) {
       />
 
       <QualityAuditPanel jobs={jobs} period={selectedPeriod} />
+
+      <MarginTiersPanel />
 
       <CashbookStatementModal
         open={statementOpen}
