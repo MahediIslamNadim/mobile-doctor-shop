@@ -31,7 +31,7 @@ import { computeFollowUpQueue } from "@/lib/followUpQueue";
 import { todayDateKey } from "@/lib/format";
 import { isLowStock } from "@/lib/inventory";
 import { resolveShortcutAction } from "@/lib/shortcuts";
-import { ActiveTab, JobStatus, RepairJob } from "@/lib/types";
+import { ActiveTab, DEFAULT_SHOP_MAP_URL, JobStatus, RepairJob } from "@/lib/types";
 import { AnalyticsView } from "./AnalyticsView";
 import { B2BLedgerView } from "./B2BLedgerView";
 import { B2BStatementModal } from "./B2BStatementModal";
@@ -297,9 +297,15 @@ export function MobileDoctorApp() {
                   {authMode === "vps-server" ? "Ubuntu VPS" : "লোকাল মোড"}
                 </span>
               </div>
-              <p className="text-[11px] text-[#4b5563] leading-tight truncate">
+              <a
+                href={settings.shop_map_url || DEFAULT_SHOP_MAP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Google Maps-এ দোকানের লোকেশন দেখুন"
+                className="block text-[11px] text-[#4b5563] hover:text-[#0f766e] hover:underline leading-tight truncate"
+              >
                 {settings.shop_location}
-              </p>
+              </a>
             </div>
           </div>
 
@@ -554,7 +560,15 @@ export function MobileDoctorApp() {
       <footer className="border-t border-[#d1d5db] bg-white py-2.5 px-4 text-[11px] text-[#4b5563] no-print">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
           <span>
-            {settings.shop_name} · {settings.shop_location}
+            {settings.shop_name} ·{" "}
+            <a
+              href={settings.shop_map_url || DEFAULT_SHOP_MAP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#0f766e] hover:underline"
+            >
+              {settings.shop_location}
+            </a>
           </span>
           <span className="num">
             {authMode === "vps-server"
