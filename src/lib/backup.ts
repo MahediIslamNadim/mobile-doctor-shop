@@ -12,6 +12,25 @@ import {
   ShopSettings,
 } from "./types";
 
+const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const CSV_FORMULA_TRIGGER_RE = /^[\s]*[=+\-@\t\r]/;
+
+function isFiniteNonNegative(value: unknown): boolean {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function sanitizeJobEvents(raw: unknown): Record<string, JobEvent[]> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {};
+  }
+  const safe: Record<string, JobEvent[]> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (DANGEROUS_KEYS.has(key) || !Array.isArray(value)) continue;
+    safe[key] = value as JobEvent[];
+  }
+  return safe;
+}
+
 export function buildJsonBackup(
   jobs: RepairJob[],
   jobEvents: Record<string, JobEvent[]>,
@@ -45,7 +64,7 @@ export function validateJsonBackup(rawText: string): {
     return { ok: false, error: "সঠিক JSON ফাইল নয় (JSON parse error)।" };
   }
 
-  if (!parsed || typeof parsed !== "object") {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { ok: false, error: "ব্যাকআপ ফাইলের ফরম্যাট অবৈধ।" };
   }
 
@@ -57,7 +76,7 @@ export function validateJsonBackup(rawText: string): {
     };
   }
 
-  if (!obj.settings || typeof obj.settings !== "object") {
+  if (!obj.settings || typeof obj.settings !== "object" || Array.isArray(obj.settings)) {
     return { ok: false, error: "ব্যাকআপ ফাইলে `settings` তথ্য পাওয়া যায়নি।" };
   }
 
@@ -74,7 +93,7 @@ export function validateJsonBackup(rawText: string): {
   }
 
   for (const job of obj.jobs) {
-    if (!job || typeof job !== "object") {
+    if (!job || typeof job !== "object" || Array.isArray(job)) {
       return { ok: false, error: "একটি জব এন্ট্রির ফরম্যাট অবৈধ।" };
     }
     const j = job as Partial<RepairJob>;
@@ -84,18 +103,60 @@ export function validateJsonBackup(rawText: string): {
         error: `জব ${j.id || "(অজানা)"} এ প্রয়োজনীয় তথ্য (id, নাম, ফোন, মডেল) নেই।`,
       };
     }
+    if (
+      (j.service_charge !== undefined && !isFiniteNonNegative(j.service_charge)) ||
+      (j.parts_cost !== undefined && !isFiniteNonNegative(j.parts_cost)) ||
+      (j.paid_amount !== undefined && !isFiniteNonNegative(j.paid_amount)) ||
+      (j.warranty_days !== undefined && !isFiniteNonNegative(j.warranty_days))
+    ) {
+      return {
+        ok: false,
+        error: `জব ${j.id} এ অবৈধ বা ঋণাত্মক আর্থিক/ওয়ারেন্টি মান রয়েছে।`,
+      };
+    }
   }
 
   for (const tx of obj.transactions) {
-    if (!tx || typeof tx !== "object") {
+    if (!tx || typeof tx !== "object" || Array.isArray(tx)) {
       return { ok: false, error: "একটি ক্যাশবুক এন্ট্রির ফরম্যাট অবৈধ।" };
     }
     const t = tx as Partial<CashTransaction>;
-    if (!t.id || !t.type || !t.category || typeof t.amount !== "number") {
+    if (
+      !t.id ||
+      (t.type !== "income" && t.type !== "expense") ||
+      !t.category ||
+      !isFiniteNonNegative(t.amount)
+    ) {
       return {
         ok: false,
         error: `ক্যাশবুক এন্ট্রি ${t.id || "(অজানা)"} অবৈধ।`,
       };
+    }
+  }
+
+  const inventoryParts: InventoryPart[] = [];
+  if (obj.inventory_parts !== undefined) {
+    if (!Array.isArray(obj.inventory_parts)) {
+      return { ok: false, error: "ব্যাকআপের `inventory_parts` একটি লিস্ট হতে হবে।" };
+    }
+    for (const part of obj.inventory_parts) {
+      if (!part || typeof part !== "object" || Array.isArray(part)) {
+        return { ok: false, error: "একটি পার্টস এন্ট্রির ফরম্যাট অবৈধ।" };
+      }
+      const p = part as Partial<InventoryPart>;
+      if (
+        typeof p.id !== "string" ||
+        !p.id.trim() ||
+        !isFiniteNonNegative(p.qty_in_stock) ||
+        !isFiniteNonNegative(p.unit_buy_price) ||
+        !isFiniteNonNegative(p.low_stock_threshold)
+      ) {
+        return {
+          ok: false,
+          error: `পার্টস এন্ট্রি ${p.id || "(অজানা)"} অবৈধ।`,
+        };
+      }
+      inventoryParts.push(p as InventoryPart);
     }
   }
 
@@ -109,21 +170,23 @@ export function validateJsonBackup(rawText: string): {
           : new Date().toISOString(),
       app: "mobile-doctor-shop",
       jobs: obj.jobs as RepairJob[],
-      job_events:
-        obj.job_events && typeof obj.job_events === "object"
-          ? (obj.job_events as Record<string, JobEvent[]>)
-          : {},
+      job_events: sanitizeJobEvents(obj.job_events),
       transactions: obj.transactions as CashTransaction[],
-      inventory_parts: Array.isArray(obj.inventory_parts)
-        ? (obj.inventory_parts as InventoryPart[])
-        : [],
+      inventory_parts: inventoryParts,
       settings,
     },
   };
 }
 
-function escapeCsvCell(value: unknown): string {
-  const str = String(value ?? "");
+export function escapeCsvCell(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : "";
+  }
+  let str = String(value);
+  if (CSV_FORMULA_TRIGGER_RE.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -167,7 +230,7 @@ export function buildJobsCsv(jobs: RepairJob[]): string {
       toShopDateKey(job.created_at),
       job.delivered_at ? toShopDateKey(job.delivered_at) : "",
       job.customer_name,
-      // Prefix with tab/quote so Excel preserves leading 0 on BD phone numbers
+      // Prefix with quote so Excel preserves leading 0 on BD phone numbers
       `'${job.customer_phone}`,
       job.customer_type,
       job.device_model,
