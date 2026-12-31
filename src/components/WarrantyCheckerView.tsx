@@ -3,8 +3,10 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   ReceiptText,
   RotateCcw,
@@ -13,13 +15,20 @@ import {
   ShieldX,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
-import { formatBDT, formatDateTime, toShopDateKey } from "@/lib/format";
+import { triggerFileDownload } from "@/lib/backup";
+import { formatBDT, formatDateTime, todayDateKey, toShopDateKey } from "@/lib/format";
 import { RepairJob } from "@/lib/types";
 import {
   buildWhatsAppUrl,
   evaluateWarranty,
   searchJobs,
 } from "@/lib/warranty";
+import {
+  WarrantyFilterTab,
+  buildWarrantyRegister,
+  exportWarrantyRegisterCsv,
+  filterWarrantyRegister,
+} from "@/lib/warrantyRegister";
 import { CustomerTypeBadge, JobStatusBadge } from "./StatusBadge";
 
 interface WarrantyCheckerViewProps {
@@ -31,16 +40,49 @@ export function WarrantyCheckerView({
   onOpenReceipt,
   onEditJob,
 }: WarrantyCheckerViewProps) {
-  const { jobs, jobEvents, settings, updateJobStatus } = useLedger();
+  const { jobs, jobEvents, settings, updateJobStatus, showToast } = useLedger();
   const [query, setQuery] = useState("");
+  const [statusTab, setStatusTab] = useState<WarrantyFilterTab>("all");
+
+  const registerSummary = useMemo(
+    () => buildWarrantyRegister(jobs, jobEvents),
+    [jobs, jobEvents]
+  );
+
+  const filteredRegisterItems = useMemo(
+    () => filterWarrantyRegister(registerSummary.items, query, statusTab),
+    [registerSummary.items, query, statusTab]
+  );
 
   const results = useMemo(() => {
+    if (statusTab !== "all") {
+      return filteredRegisterItems.map((item) => ({
+        job: item.job,
+        score: 0,
+        reasons:
+          item.state === "expiring_soon" && item.daysRemaining !== null
+            ? [`${item.daysRemaining} দিন বাকি`]
+            : item.claimCount > 0
+              ? [`ক্লেইম: ${item.claimCount}বার`]
+              : [],
+      }));
+    }
     if (!query.trim()) {
       // Show warranty-relevant recent jobs by default for quick glance
       return jobs.slice(0, 6).map((job) => ({ job, score: 0, reasons: [] }));
     }
     return searchJobs(jobs, query);
-  }, [jobs, query]);
+  }, [jobs, query, statusTab, filteredRegisterItems]);
+
+  const handleExportCsv = () => {
+    if (filteredRegisterItems.length === 0) return;
+    const csv = exportWarrantyRegisterCsv(filteredRegisterItems);
+    const filename = `mobile-doctor-warranty-${statusTab}-${todayDateKey()}.csv`;
+    triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
+    showToast(`ওয়ারেন্টি রেজিস্টার CSV ডাউনলোড হয়েছে: ${filename}`);
+  };
+
+  const hasActiveFilter = query.trim() !== "" || statusTab !== "all";
 
   const sampleChips = [
     { label: "SL-A14-88 (সিল কোড)", value: "SL-A14-88" },
@@ -52,6 +94,85 @@ export function WarrantyCheckerView({
 
   return (
     <div className="space-y-4">
+      {/* Warranty Register KPI Strip */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#d1d5db]">
+          <button
+            type="button"
+            id="warranty-kpi-active"
+            onClick={() => setStatusTab(statusTab === "active" ? "all" : "active")}
+            className={`p-3 text-left cursor-pointer transition-colors ${
+              statusTab === "active" ? "bg-[#f0fdf4]" : "hover:bg-[#f9fafb]"
+            }`}
+          >
+            <div className="text-[11px] text-[#4b5563]">সচল ওয়ারেন্টি</div>
+            <div className="num text-lg font-bold text-[#15803d] mt-0.5">
+              {registerSummary.activeCount}টি
+            </div>
+          </button>
+          <button
+            type="button"
+            id="warranty-kpi-expiring"
+            onClick={() =>
+              setStatusTab(statusTab === "expiring_soon" ? "all" : "expiring_soon")
+            }
+            className={`p-3 text-left cursor-pointer transition-colors ${
+              statusTab === "expiring_soon" ? "bg-[#fffbeb]" : "hover:bg-[#f9fafb]"
+            }`}
+          >
+            <div className="text-[11px] text-[#4b5563] flex items-center gap-1">
+              <AlertTriangle className="w-3 h-3 text-[#b45309]" />
+              ৭ দিনে শেষ
+            </div>
+            <div className="num text-lg font-bold text-[#b45309] mt-0.5">
+              {registerSummary.expiringSoonCount}টি
+            </div>
+          </button>
+          <button
+            type="button"
+            id="warranty-kpi-expired"
+            onClick={() => setStatusTab(statusTab === "expired" ? "all" : "expired")}
+            className={`p-3 text-left cursor-pointer transition-colors ${
+              statusTab === "expired" ? "bg-[#fef2f2]" : "hover:bg-[#f9fafb]"
+            }`}
+          >
+            <div className="text-[11px] text-[#4b5563]">মেয়াদ শেষ</div>
+            <div className="num text-lg font-bold text-[#b91c1c] mt-0.5">
+              {registerSummary.expiredCount}টি
+            </div>
+          </button>
+          <button
+            type="button"
+            id="warranty-kpi-pending"
+            onClick={() => setStatusTab(statusTab === "pending" ? "all" : "pending")}
+            className={`p-3 text-left cursor-pointer transition-colors ${
+              statusTab === "pending" ? "bg-[#f3f4f6]" : "hover:bg-[#f9fafb]"
+            }`}
+          >
+            <div className="text-[11px] text-[#4b5563]">ডেলিভারি বাকি</div>
+            <div className="num text-lg font-bold text-[#111827] mt-0.5">
+              {registerSummary.pendingCount}টি
+            </div>
+          </button>
+          <button
+            type="button"
+            id="warranty-kpi-claimed"
+            onClick={() => setStatusTab(statusTab === "claimed" ? "all" : "claimed")}
+            className={`p-3 text-left cursor-pointer transition-colors col-span-2 sm:col-span-1 ${
+              statusTab === "claimed" ? "bg-[#f0fdfa]" : "hover:bg-[#f9fafb]"
+            }`}
+          >
+            <div className="text-[11px] text-[#4b5563]">ক্লেইম হয়েছে</div>
+            <div className="num text-lg font-bold text-[#0f766e] mt-0.5">
+              {registerSummary.claimedJobsCount}টি
+              <span className="text-[10px] font-normal text-[#4b5563] ml-1">
+                ({registerSummary.totalClaimsCount}বার)
+              </span>
+            </div>
+          </button>
+        </div>
+      </section>
+
       {/* Smart Lookup Bar */}
       <section className="bg-white border border-[#d1d5db] rounded-[6px] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -90,13 +211,78 @@ export function WarrantyCheckerView({
           )}
         </div>
 
+        {/* Status Filter Chips & CSV Export */}
+        <div className="pt-2.5 border-t border-[#e5e7eb] flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-[#4b5563] mr-1">
+            ফিল্টার:
+          </span>
+          {(
+            [
+              ["all", `সব (${registerSummary.totalTracked})`],
+              ["active", `সচল (${registerSummary.activeCount})`],
+              ["expiring_soon", `≤৭ দিনে শেষ (${registerSummary.expiringSoonCount})`],
+              ["expired", `মেয়াদ শেষ (${registerSummary.expiredCount})`],
+              ["pending", `ডেলিভারি বাকি (${registerSummary.pendingCount})`],
+              ["claimed", `ক্লেইম (${registerSummary.claimedJobsCount})`],
+            ] as const
+          ).map(([tab, label]) => {
+            const active = statusTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                id={`warranty-filter-${tab}`}
+                onClick={() => setStatusTab(tab)}
+                className={`px-2 py-1 rounded-[4px] border text-[11px] font-medium num cursor-pointer transition-colors ${
+                  active
+                    ? "bg-[#0f766e] border-[#0f766e] text-white"
+                    : "bg-white border-[#d1d5db] text-[#374151] hover:bg-[#f3f4f6]"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+
+          <div className="ml-auto flex items-center gap-1.5">
+            {hasActiveFilter && (
+              <button
+                type="button"
+                id="warranty-reset-filters-btn"
+                onClick={() => {
+                  setQuery("");
+                  setStatusTab("all");
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[#d1d5db] bg-[#f9fafb] text-[11px] font-medium text-[#374151] hover:bg-[#e5e7eb] cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                রিসেট
+              </button>
+            )}
+            <button
+              type="button"
+              id="warranty-export-csv-btn"
+              onClick={handleExportCsv}
+              disabled={filteredRegisterItems.length === 0}
+              className="ledger-btn-secondary py-1 px-2 text-[11px] disabled:opacity-50"
+              title="ওয়ারেন্টি রেজিস্টার CSV ডাউনলোড করুন"
+            >
+              <Download className="w-3.5 h-3.5" />
+              CSV
+            </button>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] text-[#4b5563] mr-1">দ্রুত টেস্ট:</span>
           {sampleChips.map((chip) => (
             <button
               key={chip.value}
               type="button"
-              onClick={() => setQuery(chip.value)}
+              onClick={() => {
+                setStatusTab("all");
+                setQuery(chip.value);
+              }}
               className="border border-[#d1d5db] bg-[#f9fafb] hover:border-[#0f766e] hover:text-[#0f766e] rounded-[4px] px-2 py-1 text-[11px] num text-[#111827] cursor-pointer"
             >
               {chip.label}

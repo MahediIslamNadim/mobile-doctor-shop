@@ -137,4 +137,21 @@ describe("warrantyRegister helpers", () => {
     expect(csv).toContain("MD-SEAL-99");
     expect(csv).toContain('"রহিম ""ভাই"""');
   });
+
+  it("supports pending filter tab and neutralizes CSV formula injection", () => {
+    const jobs: RepairJob[] = [
+      makeJob({
+        id: "MD-20",
+        seal_code: "SL-PEND",
+        status: "Working",
+        delivered_at: null,
+        warranty_expires_at: null,
+        customer_name: '=HYPERLINK("http://evil")',
+      }),
+    ];
+    const summary = buildWarrantyRegister(jobs, {}, NOW_MS, 7);
+    expect(filterWarrantyRegister(summary.items, "", "pending")).toHaveLength(1);
+    const csv = exportWarrantyRegisterCsv(summary.items);
+    expect(csv).toContain("'=HYPERLINK(");
+  });
 });

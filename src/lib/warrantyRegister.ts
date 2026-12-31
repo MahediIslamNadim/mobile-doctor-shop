@@ -12,6 +12,7 @@ export type WarrantyFilterTab =
   | "active"
   | "expiring_soon"
   | "expired"
+  | "pending"
   | "claimed";
 
 export interface WarrantyRegisterItem {
@@ -176,6 +177,8 @@ export function filterWarrantyRegister(
       if (item.state !== "expiring_soon") return false;
     } else if (filter === "expired") {
       if (item.state !== "expired") return false;
+    } else if (filter === "pending") {
+      if (item.state !== "pending_delivery") return false;
     } else if (filter === "claimed") {
       if (item.claimCount <= 0) return false;
     }
@@ -200,10 +203,11 @@ export function filterWarrantyRegister(
 
 function csvCell(value: string | number | null | undefined): string {
   const raw = value === null || value === undefined ? "" : String(value);
-  if (/[",\r\n]/.test(raw)) {
-    return `"${raw.replace(/"/g, '""')}"`;
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return raw;
+  return safe;
 }
 
 export function exportWarrantyRegisterCsv(items: WarrantyRegisterItem[]): string {
