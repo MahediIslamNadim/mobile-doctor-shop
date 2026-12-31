@@ -19,6 +19,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  ShoppingBag,
   ShoppingCart,
   Tag,
   Trash2,
@@ -44,6 +45,7 @@ import { DonorBoardModal } from "./DonorBoardModal";
 import { computeDonorBoardSummary, loadDonorBoards } from "@/lib/donorBoards";
 import { PartsRmaModal } from "./PartsRmaModal";
 import { PartsPriceWatchModal } from "./PartsPriceWatchModal";
+import { QuickSaleModal } from "./QuickSaleModal";
 import { computePartsRmaSummary, loadPartsRma } from "@/lib/partsRma";
 import { computeSpecialOrderSummary, loadSpecialOrders } from "@/lib/specialOrders";
 import {
@@ -77,6 +79,7 @@ export function InventoryView() {
   const [usableDonorBoardCount, setUsableDonorBoardCount] = useState(0);
   const [partsRmaModalOpen, setPartsRmaModalOpen] = useState(false);
   const [priceWatchModalOpen, setPriceWatchModalOpen] = useState(false);
+  const [quickSaleModalOpen, setQuickSaleModalOpen] = useState(false);
   const [openRmaCount, setOpenRmaCount] = useState(0);
   const [expiringRmaCount, setExpiringRmaCount] = useState(0);
 
@@ -401,6 +404,17 @@ export function InventoryView() {
             >
               <Download className="w-3.5 h-3.5" />
               CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickSaleModalOpen(true)}
+              disabled={inventoryParts.length === 0}
+              className="ledger-btn-secondary text-xs py-1.5 border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] disabled:opacity-50"
+              id="inventory-quick-sale-btn"
+              title="ওয়াক-ইন অ্যাক্সেসরিজ ও কাউন্টার POS সেল (অটো স্টক ও ক্যাশবুক)"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-[#0f766e]" />
+              কুইক সেল (POS)
             </button>
             <button
               type="button"
@@ -1046,6 +1060,10 @@ export function InventoryView() {
       <PartsPriceWatchModal
         open={priceWatchModalOpen}
         onClose={() => setPriceWatchModalOpen(false)}
+      />
+      <QuickSaleModal
+        open={quickSaleModalOpen}
+        onClose={() => setQuickSaleModalOpen(false)}
       />
     </div>
   );
