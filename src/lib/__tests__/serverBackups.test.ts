@@ -10,7 +10,7 @@ import {
   readServerBackupRaw,
   restoreFromServerBackup,
 } from "../serverBackups";
-import { readServerStore, writeServerStore } from "../serverStore";
+import { getBackupsDir, readServerStore, writeServerStore } from "../serverStore";
 
 describe("serverBackups engine", () => {
   let tmpDir = "";
@@ -74,5 +74,73 @@ describe("serverBackups engine", () => {
     const health = listServerBackupsAndHealth();
     expect(health.dbSizeBytes).toBeGreaterThan(0);
     expect(health.backupCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it("blocks symlink escapes inside backups directory", () => {
+    readServerStore();
+    const secretPath = path.join(tmpDir, "owner-auth.json");
+    fs.writeFileSync(secretPath, JSON.stringify({ password_hash: "scrypt$x$y" }), "utf8");
+
+    const symlinkPath = path.join(getBackupsDir(), "leak.json");
+    fs.symlinkSync(secretPath, symlinkPath);
+
+    expect(readServerBackupRaw("leak.json")).toBeNull();
+    const health = listServerBackupsAndHealth();
+    expect(health.backups.some((b) => b.filename === "leak.json")).toBe(false);
+    expect(() => restoreFromServerBackup("leak.json")).toThrow();
+  });
+
+  it("rejects restoring tampered backup payloads with invalid job fields", () => {
+    const initial = readServerStore();
+    const tampered = {
+      ...initial,
+      jobs: [{ ...initial.jobs[0], service_charge: -999 }],
+    };
+    const badFile = path.join(getBackupsDir(), "tampered.json");
+    fs.writeFileSync(badFile, JSON.stringify(tampered), "utf8");
+
+    expect(() => restoreFromServerBackup("tampered.json")).toThrow(
+      /ব্যাকআপ ডেটা যাচাই ব্যর্থ হয়েছে/
+    );
+    // Live DB remains untouched
+    expect(readServerStore().jobs[0].service_charge).toBe(
+      initial.jobs[0].service_charge
+    );
+  });
+
+  it("generates unique filenames when multiple snapshots are created within the same second", () => {
+    readServerStore();
+    const snap1 = createManualServerSnapshot("manual");
+    const snap2 = createManualServerSnapshot("manual");
+    expect(snap1.filename).not.toBe(snap2.filename);
+    expect(readServerBackupRaw(snap1.filename)).not.toBeNull();
+    expect(readServerBackupRaw(snap2.filename)).not.toBeNull();
+  });
+
+  it("preserves manual/pre-restore snapshots and today's daily snapshot during daily pruning", () => {
+    const initial = readServerStore();
+    const backupsDir = getBackupsDir();
+
+    // Seed 35 manual snapshots (lexicographically after YYYY-MM-DD.json)
+    for (let i = 0; i < 35; i++) {
+      const name = `manual-2026-01-${String(i + 1).padStart(2, "0")}.json`;
+      fs.writeFileSync(path.join(backupsDir, name), JSON.stringify(initial), "utf8");
+    }
+    // Seed 32 old daily snapshots
+    for (let i = 1; i <= 32; i++) {
+      const name = `2025-01-${String(i).padStart(2, "0")}.json`;
+      fs.writeFileSync(path.join(backupsDir, name), JSON.stringify(initial), "utf8");
+    }
+
+    writeServerStore(initial);
+
+    const files = fs.readdirSync(backupsDir);
+    const todayName = `${new Date().toISOString().slice(0, 10)}.json`;
+    const dailyFiles = files.filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f));
+    const manualFiles = files.filter((f) => f.startsWith("manual-"));
+
+    expect(files.includes(todayName)).toBe(true);
+    expect(dailyFiles.length).toBe(30);
+    expect(manualFiles.length).toBe(35);
   });
 });

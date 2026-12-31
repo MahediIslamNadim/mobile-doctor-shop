@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { createDefaultSettings, createSeedDataset } from "@/lib/seed";
@@ -10,6 +11,35 @@ export interface ServerLedgerState {
   inventory_parts?: InventoryPart[];
   settings: ShopSettings;
   updated_at?: string;
+}
+
+const DAILY_SNAPSHOT_RE = /^\d{4}-\d{2}-\d{2}\.json$/;
+const MAX_DAILY_SNAPSHOTS = 30;
+
+/**
+ * Race-safe atomic file writer using a unique per-write temp file and rename.
+ */
+export function writeFileAtomic(
+  filePath: string,
+  content: string,
+  options?: { mode?: number }
+): void {
+  const uniqueSuffix = `${process.pid}.${crypto.randomBytes(6).toString("hex")}`;
+  const tmpPath = `${filePath}.${uniqueSuffix}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, content, {
+      encoding: "utf8",
+      ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+    });
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup failure
+    }
+    throw err;
+  }
 }
 
 export function getDataDir(): string {
@@ -45,14 +75,16 @@ function writeDailySnapshot(jsonPayload: string): void {
     const backupsDir = getBackupsDir();
     const today = new Date().toISOString().slice(0, 10);
     const snapPath = path.join(backupsDir, `${today}.json`);
-    fs.writeFileSync(snapPath, jsonPayload, "utf8");
+    writeFileAtomic(snapPath, jsonPayload);
 
-    const files = fs
+    // Only prune automatic daily YYYY-MM-DD.json snapshots so manual-* and pre-restore-*
+    // snapshots are never deleted or sorted ahead of recent daily backups.
+    const dailyFiles = fs
       .readdirSync(backupsDir)
-      .filter((f) => f.endsWith(".json"))
+      .filter((f) => DAILY_SNAPSHOT_RE.test(f))
       .sort();
-    if (files.length > 30) {
-      for (const old of files.slice(0, files.length - 30)) {
+    if (dailyFiles.length > MAX_DAILY_SNAPSHOTS) {
+      for (const old of dailyFiles.slice(0, dailyFiles.length - MAX_DAILY_SNAPSHOTS)) {
         try {
           fs.unlinkSync(path.join(backupsDir, old));
         } catch {
@@ -137,9 +169,7 @@ export function writeServerStore(next: ServerLedgerState): ServerLedgerState {
 
   const json = JSON.stringify(payload, null, 2);
   const dbPath = getDbPath();
-  const tmpPath = `${dbPath}.tmp`;
-  fs.writeFileSync(tmpPath, json, "utf8");
-  fs.renameSync(tmpPath, dbPath);
+  writeFileAtomic(dbPath, json);
   writeDailySnapshot(json);
   return payload;
 }
