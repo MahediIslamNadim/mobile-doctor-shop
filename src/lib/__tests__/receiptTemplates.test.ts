@@ -19,7 +19,8 @@ const baseSettings: ShopSettings = {
   next_job_number: 1020,
   next_tx_number: 2020,
   shop_name: "Mobile Doctor",
-  shop_location: "Kadamchal Bazar, Sylhet",
+  shop_location: "Kodomchal Bazar, Austagram, Kishoreganj",
+  shop_map_url: "https://maps.app.goo.gl/P89XnwHCfN6ReppS7",
   shop_phone: "01700000000",
   default_warranty_condition: DEFAULT_WARRANTY_CONDITION,
   thermal_paper_width: "58mm",
@@ -59,6 +60,7 @@ describe("Thermal sticker & WhatsApp template helpers", () => {
     expect(rendered).toContain("Redmi Note 12");
     expect(rendered).toContain("30 দিন");
     expect(rendered).toContain("2026-12-21");
+    expect(rendered).toContain("https://maps.app.goo.gl/P89XnwHCfN6ReppS7");
   });
 
   it("supports custom WhatsApp receipt templates", () => {

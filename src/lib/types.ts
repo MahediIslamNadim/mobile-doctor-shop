@@ -96,6 +96,7 @@ export interface ShopSettings {
   next_part_number?: number;
   shop_name: string;
   shop_location: string;
+  shop_map_url?: string;
   shop_phone: string;
   default_warranty_condition: string;
   thermal_paper_width?: ThermalPaperWidth;
@@ -148,6 +149,11 @@ export const INCOME_CATEGORIES: IncomeCategory[] = [
   "other_income",
 ];
 
+export const DEFAULT_SHOP_LOCATION =
+  "কদমচাল বাজার, অষ্টগ্রাম, কিশোরগঞ্জ (Kodomchal Bazar, Austagram, Kishoreganj)";
+
+export const DEFAULT_SHOP_MAP_URL = "https://maps.app.goo.gl/P89XnwHCfN6ReppS7";
+
 export const DEFAULT_WARRANTY_CONDITION =
   "ড্যামেজ, ভাঙা বা পানি লাগলে ওয়ারেন্টি বাতিল";
 
@@ -158,6 +164,7 @@ export const DEFAULT_WHATSAPP_RECEIPT_TEMPLATE = `আসসালামু আ�
 • স্ট্যাটাস: {{status}} | তারিখ: {{delivered_date}}
 • মোট বিল: {{service_charge}} | জমা: {{paid_amount}} | বাকি: {{due_amount}}
 • ওয়ারেন্টি: {{warranty_days}} ({{warranty_condition}})
+• লোকেশন ম্যাপ: {{shop_map_url}}
 ধন্যবাদ — {{shop_name}} ({{shop_phone}})`;
 
 export const DEFAULT_BUDGET_RULES: BudgetRules = {

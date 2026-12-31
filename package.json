@@ -2,7 +2,7 @@
   "name": "mobile-doctor-shop",
   "version": "1.0.0",
   "private": true,
-  "description": "Mobile Doctor (Kadamchal Bazar, Sylhet) — Shop Management, Anti-Dispute Warranty & Cashbook Ledger",
+  "description": "Mobile Doctor (Kodomchal Bazar, Austagram, Kishoreganj) — Shop Management, Anti-Dispute Warranty & Cashbook Ledger",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

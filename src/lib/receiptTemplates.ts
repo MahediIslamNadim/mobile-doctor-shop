@@ -1,6 +1,7 @@
 import { formatWhatsAppPhoneBD } from "./b2b";
 import { formatBDT, toShopDateKey } from "./format";
 import {
+  DEFAULT_SHOP_MAP_URL,
   DEFAULT_WHATSAPP_RECEIPT_TEMPLATE,
   JOB_STATUS_SHORT_LABELS,
   RepairJob,
@@ -22,6 +23,7 @@ export const WHATSAPP_TEMPLATE_PLACEHOLDERS = [
   "{{warranty_condition}}",
   "{{shop_name}}",
   "{{shop_location}}",
+  "{{shop_map_url}}",
   "{{shop_phone}}",
 ] as const;
 
@@ -57,6 +59,7 @@ export function renderWhatsAppTemplate(
       job.warranty_condition || settings.default_warranty_condition,
     "{{shop_name}}": settings.shop_name,
     "{{shop_location}}": settings.shop_location,
+    "{{shop_map_url}}": settings.shop_map_url || DEFAULT_SHOP_MAP_URL,
     "{{shop_phone}}": settings.shop_phone || "",
   };
 
