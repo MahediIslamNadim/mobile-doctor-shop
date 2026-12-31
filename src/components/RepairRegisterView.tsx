@@ -2,23 +2,35 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  ArrowUpDown,
+  Calendar,
   CheckCircle2,
+  Download,
   Edit3,
   Plus,
   ReceiptText,
+  RotateCcw,
   Search,
   Trash2,
   Wallet,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
-import { formatBDT, toShopDateKey } from "@/lib/format";
+import { triggerFileDownload } from "@/lib/backup";
+import { formatBDT, todayDateKey, toShopDateKey } from "@/lib/format";
+import {
+  RepairPeriodPreset,
+  RepairSortKey,
+  buildRepairRegisterCsv,
+  computeRepairRegisterTotals,
+  filterAndSortRepairJobs,
+} from "@/lib/repairRegisterFilter";
 import {
   CustomerType,
   JOB_STATUSES,
   JobStatus,
   RepairJob,
 } from "@/lib/types";
-import { evaluateWarranty, searchJobs } from "@/lib/warranty";
+import { evaluateWarranty } from "@/lib/warranty";
 import { CustomerTypeBadge, WarrantyBadge } from "./StatusBadge";
 
 interface RepairRegisterViewProps {
@@ -36,7 +48,8 @@ export function RepairRegisterView({
   onOpenReceipt,
   onCollectDue,
 }: RepairRegisterViewProps) {
-  const { jobs, updateJobStatus, deliverAndPayFull, deleteJob } = useLedger();
+  const { jobs, updateJobStatus, deliverAndPayFull, deleteJob, showToast } =
+    useLedger();
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<JobStatus | "ALL">(
@@ -44,34 +57,71 @@ export function RepairRegisterView({
   );
   const [typeFilter, setTypeFilter] = useState<CustomerType | "ALL">("ALL");
   const [dueOnly, setDueOnly] = useState(false);
+  const [periodPreset, setPeriodPreset] = useState<RepairPeriodPreset>("ALL");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  const [sortBy, setSortBy] = useState<RepairSortKey>("newest");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    const matched = query.trim()
-      ? searchJobs(jobs, query).map((r) => r.job)
-      : jobs;
+  const today = todayDateKey();
 
-    return matched.filter((job) => {
-      if (statusFilter !== "ALL" && job.status !== statusFilter) return false;
-      if (typeFilter !== "ALL" && job.customer_type !== typeFilter) return false;
-      if (dueOnly && job.due_amount <= 0) return false;
-      return true;
-    });
-  }, [jobs, query, statusFilter, typeFilter, dueOnly]);
+  const filtered = useMemo(
+    () =>
+      filterAndSortRepairJobs(jobs, {
+        query,
+        statusFilter,
+        typeFilter,
+        dueOnly,
+        periodPreset,
+        customFrom,
+        customTo,
+        sortBy,
+        today,
+      }),
+    [
+      jobs,
+      query,
+      statusFilter,
+      typeFilter,
+      dueOnly,
+      periodPreset,
+      customFrom,
+      customTo,
+      sortBy,
+      today,
+    ]
+  );
 
-  const totals = useMemo(() => {
-    return filtered.reduce(
-      (acc, job) => {
-        acc.bill += job.service_charge;
-        acc.parts += job.parts_cost;
-        acc.paid += job.paid_amount;
-        acc.due += Math.max(0, job.service_charge - job.paid_amount);
-        acc.profit += job.service_charge - job.parts_cost;
-        return acc;
-      },
-      { bill: 0, parts: 0, paid: 0, due: 0, profit: 0 }
-    );
-  }, [filtered]);
+  const totals = useMemo(() => computeRepairRegisterTotals(filtered), [filtered]);
+
+  const hasActiveFilters =
+    query.trim() !== "" ||
+    statusFilter !== "ALL" ||
+    typeFilter !== "ALL" ||
+    dueOnly ||
+    periodPreset !== "ALL" ||
+    sortBy !== "newest";
+
+  const handleResetFilters = () => {
+    setQuery("");
+    setStatusFilter("ALL");
+    setTypeFilter("ALL");
+    setDueOnly(false);
+    setPeriodPreset("ALL");
+    setCustomFrom("");
+    setCustomTo("");
+    setSortBy("newest");
+  };
+
+  const handleExportCsv = () => {
+    if (filtered.length === 0) return;
+    const csv = buildRepairRegisterCsv(filtered);
+    const suffix =
+      periodPreset === "ALL" ? today : `${periodPreset.toLowerCase()}-${today}`;
+    const filename = `mobile-doctor-repairs-${suffix}.csv`;
+    triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
+    showToast(`রিপেয়ার খাতা CSV ডাউনলোড হয়েছে: ${filename}`);
+  };
 
   return (
     <div className="space-y-3">
@@ -132,6 +182,18 @@ export function RepairRegisterView({
 
             <button
               type="button"
+              onClick={handleExportCsv}
+              disabled={filtered.length === 0}
+              className="ledger-btn-secondary text-xs py-1.5 px-2.5 disabled:opacity-50"
+              id="register-export-csv-btn"
+              title="ফিল্টারকৃত রিপেয়ার খাতা CSV ডাউনলোড করুন"
+            >
+              <Download className="w-3.5 h-3.5" />
+              CSV
+            </button>
+
+            <button
+              type="button"
               onClick={onNewJob}
               className="ledger-btn-primary text-xs py-1.5"
               id="register-new-job-btn"
@@ -139,6 +201,97 @@ export function RepairRegisterView({
               <Plus className="w-3.5 h-3.5" />
               নতুন জব
             </button>
+          </div>
+        </div>
+
+        {/* Date Range & Sort Bar */}
+        <div className="mt-2.5 pt-2.5 border-t border-[#e5e7eb] flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4b5563]">
+            <Calendar className="w-3.5 h-3.5 text-[#0f766e]" />
+            সময়কাল:
+          </span>
+          {(
+            [
+              ["ALL", "সব (All)"],
+              ["TODAY", "আজ"],
+              ["LAST_7_DAYS", "গত ৭ দিন"],
+              ["THIS_MONTH", "এই মাস"],
+              ["LAST_MONTH", "গত মাস"],
+              ["CUSTOM", "কাস্টম তারিখ"],
+            ] as const
+          ).map(([preset, label]) => {
+            const active = periodPreset === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                id={`register-period-${preset.toLowerCase()}`}
+                onClick={() => setPeriodPreset(preset)}
+                className={`px-2 py-1 rounded-[4px] border text-[11px] font-medium cursor-pointer transition-colors ${
+                  active
+                    ? "bg-[#0f766e] border-[#0f766e] text-white"
+                    : "bg-white border-[#d1d5db] text-[#374151] hover:bg-[#f3f4f6]"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+
+          {periodPreset === "CUSTOM" && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="date"
+                id="register-date-from"
+                className="ledger-input py-1 text-[11px] num w-auto"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                aria-label="শুরুর তারিখ"
+              />
+              <span className="text-[11px] text-[#4b5563]">থেকে</span>
+              <input
+                type="date"
+                id="register-date-to"
+                className="ledger-input py-1 text-[11px] num w-auto"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                aria-label="শেষ তারিখ"
+              />
+            </div>
+          )}
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="register-sort-select"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4b5563]"
+            >
+              <ArrowUpDown className="w-3 h-3 text-[#4b5563]" />
+              সাজান:
+            </label>
+            <select
+              id="register-sort-select"
+              className="ledger-select py-1 text-[11px]"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as RepairSortKey)}
+            >
+              <option value="newest">সর্বশেষ আগে</option>
+              <option value="oldest">পুরাতন আগে</option>
+              <option value="highest_due">বেশি বাকি আগে</option>
+              <option value="highest_bill">বেশি বিল আগে</option>
+              <option value="highest_profit">বেশি লাভ আগে</option>
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                id="register-reset-filters-btn"
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[#d1d5db] bg-[#f9fafb] text-[11px] font-medium text-[#374151] hover:bg-[#e5e7eb] cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                রিসেট
+              </button>
+            )}
           </div>
         </div>
 
