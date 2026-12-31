@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Banknote,
+  BookOpenCheck,
   CalendarCheck2,
   CalendarClock,
   Check,
@@ -62,6 +63,8 @@ import { BenchBoardModal } from "./BenchBoardModal";
 import { ServiceRateCardModal } from "./ServiceRateCardModal";
 import { CashDrawerModal } from "./CashDrawerModal";
 import { RecurringBillsModal } from "./RecurringBillsModal";
+import { RepairCasebookModal } from "./RepairCasebookModal";
+import { loadRepairCasebook } from "@/lib/repairCasebook";
 import {
   DEFAULT_RECURRING_BILLS,
   evaluateRecurringBills,
@@ -93,6 +96,8 @@ export function DashboardView({
   const [rateCardOpen, setRateCardOpen] = useState(false);
   const [cashDrawerOpen, setCashDrawerOpen] = useState(false);
   const [recurringBillsOpen, setRecurringBillsOpen] = useState(false);
+  const [casebookOpen, setCasebookOpen] = useState(false);
+  const [casebookCount, setCasebookCount] = useState(0);
   const [recurringBills, setRecurringBills] = useState<RecurringBill[]>(
     DEFAULT_RECURRING_BILLS
   );
@@ -115,6 +120,7 @@ export function DashboardView({
     setIncomeTargetDraft(String(loaded.incomeTarget));
     setProfitTargetDraft(String(loaded.profitTarget));
     setRecurringBills(loadRecurringBills());
+    setCasebookCount(loadRepairCasebook().length);
   }, []);
 
   const kpis = computeDashboardKPIs(jobs, transactions);
@@ -326,6 +332,21 @@ export function DashboardView({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCasebookOpen(true)}
+              className="ledger-btn-secondary py-1 px-2.5 text-xs"
+              id="dashboard-casebook-btn"
+              title="আইসি ও মাদারবোর্ড রিপেয়ার কেসবুক ও সল্যুশন নোটবুক"
+            >
+              <BookOpenCheck className="w-3.5 h-3.5 text-[#0f766e]" />
+              কেসবুক
+              {casebookCount > 0 && (
+                <span className="num rounded-[3px] bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] px-1 text-[10px] font-bold">
+                  {casebookCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setBenchBoardOpen(true)}
@@ -1193,6 +1214,11 @@ export function DashboardView({
           setRecurringBillsOpen(false);
           setRecurringBills(loadRecurringBills());
         }}
+      />
+      <RepairCasebookModal
+        open={casebookOpen}
+        onClose={() => setCasebookOpen(false)}
+        onCountChange={setCasebookCount}
       />
     </div>
   );
