@@ -120,7 +120,7 @@ export function WorkshopAssetsPanel() {
   };
 
   const handleLoadStarter = () => {
-    let next = [...assets];
+    const next = [...assets];
     for (const tpl of STARTER_WORKSHOP_ASSETS) {
       const id = generateNextAssetId(next);
       next.push({ ...tpl, id });
