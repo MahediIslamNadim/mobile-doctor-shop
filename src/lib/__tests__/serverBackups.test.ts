@@ -4,13 +4,14 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createManualServerSnapshot,
+  deleteServerBackup,
   formatByteSize,
   isSafeBackupFilename,
   listServerBackupsAndHealth,
   readServerBackupRaw,
   restoreFromServerBackup,
 } from "../serverBackups";
-import { readServerStore, writeServerStore } from "../serverStore";
+import { getBackupsDir, readServerStore, writeServerStore } from "../serverStore";
 
 describe("serverBackups engine", () => {
   let tmpDir = "";
@@ -47,7 +48,7 @@ describe("serverBackups engine", () => {
     expect(formatByteSize(2 * 1024 * 1024)).toBe("2.00 MB");
   });
 
-  it("creates, lists, reads, and restores server snapshots with pre-restore safety backup", () => {
+  it("creates, lists, reads, and restores server snapshots with checksums and pre-restore safety backup", () => {
     const initial = readServerStore();
     const initialJobCount = initial.jobs.length;
     expect(initialJobCount).toBeGreaterThan(0);
@@ -55,6 +56,8 @@ describe("serverBackups engine", () => {
     const snap = createManualServerSnapshot("test");
     expect(snap.filename.startsWith("test-")).toBe(true);
     expect(snap.jobCount).toBe(initialJobCount);
+    expect(snap.isValid).toBe(true);
+    expect(snap.sha256Short).toHaveLength(8);
 
     const raw = readServerBackupRaw(snap.filename);
     expect(raw).not.toBeNull();
@@ -74,5 +77,30 @@ describe("serverBackups engine", () => {
     const health = listServerBackupsAndHealth();
     expect(health.dbSizeBytes).toBeGreaterThan(0);
     expect(health.backupCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it("flags corrupt backups as invalid and refuses to delete the last remaining valid backup", () => {
+    readServerStore();
+    const snap = createManualServerSnapshot("extra");
+    const backupsDir = getBackupsDir();
+
+    // Plant a corrupted JSON snapshot
+    fs.writeFileSync(path.join(backupsDir, "corrupt-snap.json"), "{not json", "utf8");
+    const health = listServerBackupsAndHealth();
+    const corrupt = health.backups.find((b) => b.filename === "corrupt-snap.json");
+    expect(corrupt?.isValid).toBe(false);
+
+    // Deleting corrupt snapshot succeeds
+    expect(deleteServerBackup("corrupt-snap.json")).toEqual({
+      deleted: "corrupt-snap.json",
+    });
+
+    // Deleting extra valid snapshot succeeds while daily snapshot remains
+    expect(deleteServerBackup(snap.filename)).toEqual({ deleted: snap.filename });
+
+    // Refuses to delete the final remaining valid backup
+    const remainingValid = listServerBackupsAndHealth().backups.filter((b) => b.isValid);
+    expect(remainingValid).toHaveLength(1);
+    expect(() => deleteServerBackup(remainingValid[0].filename)).toThrow();
   });
 });

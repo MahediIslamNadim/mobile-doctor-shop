@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { getDataDir } from "./serverStore";
+import { getDataDir, writeFileAtomically } from "./serverStore";
 import { AuditActionType, AuditSeverity } from "./security";
 
 export interface AuditLogEntry {
@@ -27,7 +27,7 @@ export function readAuditLogs(limit = 50): AuditLogEntry[] {
     const raw = fs.readFileSync(filePath, "utf8");
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    const safeLimit = Math.max(1, Math.min(200, limit));
+    const safeLimit = Math.max(1, Math.min(MAX_AUDIT_ENTRIES, limit));
     return (parsed as AuditLogEntry[]).slice(0, safeLimit);
   } catch {
     return [];
@@ -57,9 +57,7 @@ export function appendAuditLog(input: {
     const existing = readAuditLogs(MAX_AUDIT_ENTRIES);
     const next = [entry, ...existing].slice(0, MAX_AUDIT_ENTRIES);
     const filePath = getAuditLogPath();
-    const tmpPath = `${filePath}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), "utf8");
-    fs.renameSync(tmpPath, filePath);
+    writeFileAtomically(filePath, JSON.stringify(next, null, 2));
   } catch {
     // Non-fatal: audit log write error should not crash ledger operations
   }

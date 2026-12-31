@@ -3,6 +3,7 @@ import { appendAuditLog } from "@/lib/auditLog";
 import { isRequestAuthenticated } from "@/lib/serverAuth";
 import {
   createManualServerSnapshot,
+  deleteServerBackup,
   isSafeBackupFilename,
   listServerBackupsAndHealth,
   readServerBackupRaw,
@@ -43,13 +44,21 @@ export async function GET(req: NextRequest) {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
         "Content-Disposition": `attachment; filename="${downloadFile}"`,
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "no-store",
       },
     });
   }
 
   const health = listServerBackupsAndHealth();
-  return NextResponse.json({ ok: true, health });
+  return NextResponse.json(
+    { ok: true, health },
+    {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    }
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -96,6 +105,23 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (body.action === "delete") {
+      const filename = String(body.filename || "");
+      const result = deleteServerBackup(filename);
+      appendAuditLog({
+        action: "ledger_restore",
+        severity: "warning",
+        ip,
+        summary: `পুরনো সার্ভার স্ন্যাপশট (${filename}) মুছে ফেলা হয়েছে`,
+        details: { deletedSnapshot: result.deleted },
+      });
+      return NextResponse.json({
+        ok: true,
+        deleted: result.deleted,
+        message: `স্ন্যাপশট (${result.deleted}) মুছে ফেলা হয়েছে।`,
+      });
+    }
+
     return NextResponse.json(
       { error: "অজানা অ্যাকশন।" },
       { status: 400 }
@@ -103,6 +129,35 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "সার্ভার ব্যাকআপ অ্যাকশন ব্যর্থ হয়েছে।";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  if (!isRequestAuthenticated(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const ip = extractClientIp(req);
+  const filename = req.nextUrl.searchParams.get("filename") || "";
+
+  try {
+    const result = deleteServerBackup(filename);
+    appendAuditLog({
+      action: "ledger_restore",
+      severity: "warning",
+      ip,
+      summary: `পুরনো সার্ভার স্ন্যাপশট (${filename}) মুছে ফেলা হয়েছে`,
+      details: { deletedSnapshot: result.deleted },
+    });
+    return NextResponse.json({
+      ok: true,
+      deleted: result.deleted,
+      message: `স্ন্যাপশট (${result.deleted}) মুছে ফেলা হয়েছে।`,
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "স্ন্যাপশট মুছে ফেলা যায়নি।";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

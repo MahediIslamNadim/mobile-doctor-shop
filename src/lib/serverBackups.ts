@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import {
@@ -5,6 +6,7 @@ import {
   getDbPath,
   readServerStore,
   ServerLedgerState,
+  writeFileAtomically,
   writeServerStore,
 } from "./serverStore";
 
@@ -15,6 +17,8 @@ export interface ServerBackupInfo {
   jobCount: number;
   transactionCount: number;
   partCount: number;
+  isValid: boolean;
+  sha256Short: string;
 }
 
 export interface ServerStorageHealth {
@@ -55,10 +59,19 @@ function inspectBackupFile(filePath: string, filename: string): ServerBackupInfo
   let jobCount = 0;
   let transactionCount = 0;
   let partCount = 0;
+  let isValid = false;
+  let sha256Short = "";
 
   try {
     const raw = fs.readFileSync(filePath, "utf8");
+    sha256Short = crypto
+      .createHash("sha256")
+      .update(raw, "utf8")
+      .digest("hex")
+      .slice(0, 8);
     const parsed = JSON.parse(raw) as Partial<ServerLedgerState>;
+    const hasCoreArrays =
+      Array.isArray(parsed.jobs) && Array.isArray(parsed.transactions);
     jobCount = Array.isArray(parsed.jobs) ? parsed.jobs.length : 0;
     transactionCount = Array.isArray(parsed.transactions)
       ? parsed.transactions.length
@@ -66,8 +79,9 @@ function inspectBackupFile(filePath: string, filename: string): ServerBackupInfo
     partCount = Array.isArray(parsed.inventory_parts)
       ? parsed.inventory_parts.length
       : 0;
+    isValid = hasCoreArrays && Boolean(parsed.settings && typeof parsed.settings === "object");
   } catch {
-    // Keep zero counts for unreadable or partial files
+    isValid = false;
   }
 
   return {
@@ -77,6 +91,8 @@ function inspectBackupFile(filePath: string, filename: string): ServerBackupInfo
     jobCount,
     transactionCount,
     partCount,
+    isValid,
+    sha256Short,
   };
 }
 
@@ -128,10 +144,11 @@ export function createManualServerSnapshot(prefix = "manual"): ServerBackupInfo 
     .toISOString()
     .replace(/[:.]/g, "-")
     .slice(0, 19);
+  const rand = crypto.randomBytes(2).toString("hex");
   const safePrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, "") || "manual";
-  const filename = `${safePrefix}-${stamp}.json`;
+  const filename = `${safePrefix}-${stamp}-${rand}.json`;
   const fullPath = path.join(backupsDir, filename);
-  fs.writeFileSync(fullPath, JSON.stringify(current, null, 2), "utf8");
+  writeFileAtomically(fullPath, JSON.stringify(current, null, 2));
 
   return inspectBackupFile(fullPath, filename);
 }
@@ -141,6 +158,31 @@ export function readServerBackupRaw(filename: string): string | null {
   const fullPath = path.join(getBackupsDir(), filename);
   if (!fs.existsSync(fullPath)) return null;
   return fs.readFileSync(fullPath, "utf8");
+}
+
+/**
+ * Safely deletes a server backup snapshot while preventing deletion of the
+ * last remaining valid backup file.
+ */
+export function deleteServerBackup(filename: string): { deleted: string } {
+  if (!isSafeBackupFilename(filename)) {
+    throw new Error("অবৈধ ব্যাকআপ ফাইলের নাম।");
+  }
+  const backupsDir = path.resolve(getBackupsDir());
+  const fullPath = path.resolve(backupsDir, filename);
+  if (!fullPath.startsWith(`${backupsDir}${path.sep}`) || !fs.existsSync(fullPath)) {
+    throw new Error("ব্যাকআপ ফাইলটি সার্ভারে পাওয়া যায়নি।");
+  }
+
+  const health = listServerBackupsAndHealth();
+  const target = health.backups.find((b) => b.filename === filename);
+  const validBackups = health.backups.filter((b) => b.isValid);
+  if (target?.isValid && validBackups.length <= 1) {
+    throw new Error("সর্বশেষ বৈধ ব্যাকআপ ফাইলটি মুছে ফেলা যাবে না।");
+  }
+
+  fs.unlinkSync(fullPath);
+  return { deleted: filename };
 }
 
 export function restoreFromServerBackup(filename: string): {

@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { NextRequest } from "next/server";
 import { hashPasswordScrypt, verifyPasswordScrypt } from "./security";
-import { getDataDir } from "./serverStore";
+import { getDataDir, writeFileAtomically } from "./serverStore";
 
 export const SESSION_COOKIE_NAME = "md_owner_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -50,7 +50,7 @@ export function isPasswordConfigured(): boolean {
 
 /**
  * Safely updates the owner password via a salted scrypt hash in ./data/owner-auth.json
- * and increments session_version to invalidate prior sessions.
+ * using a crash-safe atomic write and increments session_version to invalidate prior sessions.
  */
 export function saveNewOwnerPassword(newPassword: string): void {
   const dir = getDataDir();
@@ -62,12 +62,7 @@ export function saveNewOwnerPassword(newPassword: string): void {
     updated_at: new Date().toISOString(),
   };
   const filePath = getOwnerAuthFilePath();
-  const tmpPath = `${filePath}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), {
-    encoding: "utf8",
-    mode: 0o600,
-  });
-  fs.renameSync(tmpPath, filePath);
+  writeFileAtomically(filePath, JSON.stringify(next, null, 2));
 }
 
 function getSigningSecret(): string {
