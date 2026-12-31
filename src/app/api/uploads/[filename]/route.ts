@@ -3,6 +3,7 @@ import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { isRequestAuthenticated } from "@/lib/serverAuth";
 import { getUploadsDir } from "@/lib/serverStore";
+import { resolveSafeUploadPath } from "@/lib/uploadSecurity";
 
 const EXT_TO_MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -20,11 +21,11 @@ export async function GET(
   }
 
   const { filename } = await context.params;
-  if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
+  const fullPath = resolveSafeUploadPath(getUploadsDir(), filename);
+  if (!fullPath) {
     return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
   }
 
-  const fullPath = path.join(getUploadsDir(), filename);
   if (!fs.existsSync(fullPath)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -36,6 +37,9 @@ export async function GET(
   return new NextResponse(bytes, {
     headers: {
       "Content-Type": contentType,
+      "Content-Disposition": `inline; filename="${path.basename(fullPath)}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cache-Control": "private, max-age=86400",
     },
   });

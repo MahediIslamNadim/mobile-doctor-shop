@@ -4,12 +4,9 @@ import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { isRequestAuthenticated } from "@/lib/serverAuth";
 import { getUploadsDir } from "@/lib/serverStore";
+import { detectImageFormatFromBytes } from "@/lib/uploadSecurity";
 
-const ALLOWED_MIME: Record<string, string> = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-};
+const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
@@ -23,24 +20,31 @@ export async function POST(req: NextRequest) {
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "কোনো ফাইল পাওয়া যায়নি।" }, { status: 400 });
     }
-    const ext = ALLOWED_MIME[file.type];
-    if (!ext) {
+    if (file.type && !ALLOWED_MIME.has(file.type)) {
       return NextResponse.json(
         { error: "শুধু JPG, PNG বা WEBP ছবি আপলোড করা যাবে।" },
         { status: 400 }
       );
     }
-    if (file.size > MAX_BYTES) {
+    if (file.size <= 0 || file.size > MAX_BYTES) {
       return NextResponse.json(
         { error: "ছবির সাইজ ৫ MB-এর কম হতে হবে।" },
         { status: 400 }
       );
     }
 
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const detected = detectImageFormatFromBytes(buffer);
+    if (!detected) {
+      return NextResponse.json(
+        { error: "ফাইলটি বৈধ JPG, PNG বা WEBP ছবি নয় (invalid image signature)।" },
+        { status: 400 }
+      );
+    }
+
     const uploadsDir = getUploadsDir();
     fs.mkdirSync(uploadsDir, { recursive: true });
-    const filename = `phone-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`;
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const filename = `phone-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${detected.ext}`;
     fs.writeFileSync(path.join(uploadsDir, filename), buffer);
 
     return NextResponse.json({ ok: true, url: `/api/uploads/${filename}` });

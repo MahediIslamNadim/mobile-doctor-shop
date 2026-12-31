@@ -122,12 +122,20 @@ export function validateJsonBackup(rawText: string): {
   };
 }
 
-function escapeCsvCell(value: unknown): string {
-  const str = String(value ?? "");
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+/**
+ * Escapes CSV cells and neutralizes spreadsheet formula-injection prefixes
+ * (=, +, -, @, tab, CR) on string values while preserving numeric values.
+ */
+export function escapeCsvCell(value: unknown): string {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : "";
   }
-  return str;
+  const raw = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
 }
 
 /**
@@ -167,7 +175,7 @@ export function buildJobsCsv(jobs: RepairJob[]): string {
       toShopDateKey(job.created_at),
       job.delivered_at ? toShopDateKey(job.delivered_at) : "",
       job.customer_name,
-      // Prefix with tab/quote so Excel preserves leading 0 on BD phone numbers
+      // Prefix with quote so Excel preserves leading 0 on BD phone numbers
       `'${job.customer_phone}`,
       job.customer_type,
       job.device_model,
