@@ -3,6 +3,8 @@ import { computeWarrantyExpiresAt } from "./warranty";
 import {
   CashTransaction,
   DEFAULT_BUDGET_RULES,
+  DEFAULT_SHOP_LOCATION,
+  DEFAULT_SHOP_MAP_URL,
   DEFAULT_WARRANTY_CONDITION,
   InventoryPart,
   JobEvent,
@@ -28,7 +30,8 @@ export function createDefaultSettings(): ShopSettings {
     next_tx_number: 2024,
     next_part_number: 107,
     shop_name: "Mobile Doctor",
-    shop_location: "কদমচাল বাজার, সিলেট (Kadamchal Bazar, Sylhet)",
+    shop_location: DEFAULT_SHOP_LOCATION,
+    shop_map_url: DEFAULT_SHOP_MAP_URL,
     shop_phone: "01700-000000",
     default_warranty_condition: DEFAULT_WARRANTY_CONDITION,
   };
