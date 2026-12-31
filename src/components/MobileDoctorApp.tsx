@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   BarChart3,
   BellRing,
   BookOpenCheck,
@@ -67,6 +68,9 @@ export function MobileDoctorApp() {
     authStatus,
     previewLocked,
     signOutOwner,
+    syncConflict,
+    reloadFromServer,
+    forceOverwriteServer,
     isOnline,
     pendingOfflineSync,
     retrySyncNow,
@@ -472,6 +476,39 @@ export function MobileDoctorApp() {
 
       {/* Main Content Workbench */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-5 py-4 no-print space-y-3">
+        {/* Multi-Tab / Multi-Device Optimistic Concurrency Conflict Banner */}
+        {syncConflict && (
+          <div
+            role="alert"
+            id="sync-conflict-banner"
+            className="border border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] rounded-[4px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                সিঙ্ক কনফ্লিক্ট: অন্য একটি ট্যাব বা ডিভাইস থেকে ইতিমধ্যে নতুন ডাটা সেভ হয়েছে। ভুল করে আগের ডাটা মুছে যাওয়া ঠেকাতে সেভ স্থগিত রাখা হয়েছে।
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void reloadFromServer()}
+                className="inline-flex items-center gap-1 rounded-[4px] border border-[#0f766e] bg-[#0f766e] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#115e59] cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                সার্ভার থেকে সর্বশেষ ডাটা লোড করুন
+              </button>
+              <button
+                type="button"
+                onClick={() => void forceOverwriteServer()}
+                className="inline-flex items-center gap-1 rounded-[4px] border border-[#b91c1c] bg-white px-2.5 py-1 text-[11px] font-bold text-[#b91c1c] hover:bg-[#fee2e2] cursor-pointer"
+              >
+                লোকাল পরিবর্তন জোর করে সেভ করুন
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Offline & Pending Auto-Sync Resilience Banner */}
         {(!isOnline || pendingOfflineSync) && (
           <div

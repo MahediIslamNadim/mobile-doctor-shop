@@ -28,6 +28,11 @@ import {
   TransactionType,
   WarrantyDays,
 } from "@/lib/types";
+import {
+  buildLedgerSaveHeaders,
+  classifyLedgerSaveResponse,
+  LedgerSaveResponseBody,
+} from "@/lib/syncConflict";
 import { computeWarrantyExpiresAt } from "@/lib/warranty";
 
 const STORAGE_KEY = "mobile_doctor_ledger_v1";
@@ -105,10 +110,14 @@ interface LedgerContextValue {
   signInWithPassword: (password: string) => Promise<boolean>;
   passwordConfigured: boolean;
   signOutOwner: () => Promise<void>;
-  syncStatus: "local" | "synced" | "syncing" | "error";
+  syncStatus: "local" | "synced" | "syncing" | "conflict" | "error";
+  syncConflict: boolean;
+  syncConflictServerTime: string | null;
   isOnline: boolean;
   pendingOfflineSync: boolean;
   retrySyncNow: () => Promise<boolean>;
+  reloadFromServer: () => Promise<void>;
+  forceOverwriteServer: () => Promise<boolean>;
   toast: { message: string; kind: "success" | "error" | "info" } | null;
   dismissToast: () => void;
   showToast: (message: string, kind?: "success" | "error" | "info") => void;
@@ -189,10 +198,13 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const [previewLocked, setPreviewLocked] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [syncStatus, setSyncStatus] = useState<
-    "local" | "synced" | "syncing" | "error"
+    "local" | "synced" | "syncing" | "conflict" | "error"
   >("syncing");
+  const [syncConflict, setSyncConflict] = useState<boolean>(false);
+  const [syncConflictServerTime, setSyncConflictServerTime] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [pendingOfflineSync, setPendingOfflineSync] = useState<boolean>(false);
+  const lastSyncedUpdatedAtRef = useRef<string | null>(null);
   const [toast, setToast] = useState<{
     message: string;
     kind: "success" | "error" | "info";
@@ -231,7 +243,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (!res.ok) throw new Error("Load failed");
-      const data = (await res.json()) as Partial<StoredState>;
+      const data = (await res.json()) as Partial<StoredState> & { updated_at?: string };
       const defaults = createDefaultSettings();
       const hydratedState: StoredState = {
         jobs: Array.isArray(data.jobs) ? data.jobs : [],
@@ -250,6 +262,10 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           },
         },
       };
+      lastSyncedUpdatedAtRef.current =
+        typeof data.updated_at === "string" ? data.updated_at : null;
+      setSyncConflict(false);
+      setSyncConflictServerTime(null);
       stateRef.current = hydratedState;
       setState(hydratedState);
       setSyncStatus("synced");
@@ -277,39 +293,85 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const persistState = useCallback(async (next: StoredState): Promise<boolean> => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore local cache errors
-    }
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      markPendingSync(true);
-      setSyncStatus("error");
-      return false;
-    }
-    setSyncStatus("syncing");
-    try {
-      const res = await fetch("/api/ledger", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(next),
-      });
-      if (res.status === 401) {
-        setAuthStatus("signed_out");
+  const persistState = useCallback(
+    async (next: StoredState, options?: { force?: boolean }): Promise<boolean> => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore local cache errors
+      }
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        markPendingSync(true);
         setSyncStatus("error");
         return false;
       }
-      if (!res.ok) throw new Error("Save failed");
-      markPendingSync(false);
-      setSyncStatus("synced");
-      return true;
-    } catch {
-      markPendingSync(true);
-      setSyncStatus("error");
-      return false;
+      setSyncStatus("syncing");
+      try {
+        const res = await fetch("/api/ledger", {
+          method: "PUT",
+          headers: buildLedgerSaveHeaders(
+            lastSyncedUpdatedAtRef.current,
+            Boolean(options?.force)
+          ),
+          body: JSON.stringify(next),
+        });
+        let body: LedgerSaveResponseBody | null = null;
+        try {
+          body = (await res.json()) as LedgerSaveResponseBody;
+        } catch {
+          body = null;
+        }
+        const outcome = classifyLedgerSaveResponse(res.status, body);
+        if (outcome.kind === "unauthorized") {
+          setAuthStatus("signed_out");
+          setSyncStatus("error");
+          return false;
+        }
+        if (outcome.kind === "conflict") {
+          setSyncConflict(true);
+          setSyncConflictServerTime(outcome.serverUpdatedAt);
+          markPendingSync(true);
+          setSyncStatus("conflict");
+          showToast(outcome.message, "error");
+          return false;
+        }
+        if (outcome.kind === "error") {
+          markPendingSync(true);
+          setSyncStatus("error");
+          return false;
+        }
+        if (outcome.updatedAt) {
+          lastSyncedUpdatedAtRef.current = outcome.updatedAt;
+        }
+        setSyncConflict(false);
+        setSyncConflictServerTime(null);
+        markPendingSync(false);
+        setSyncStatus("synced");
+        return true;
+      } catch {
+        markPendingSync(true);
+        setSyncStatus("error");
+        return false;
+      }
+    },
+    [markPendingSync, showToast]
+  );
+
+  const reloadFromServer = useCallback(async (): Promise<void> => {
+    markPendingSync(false);
+    await fetchServerLedger();
+    showToast("সার্ভার থেকে সর্বশেষ ডাটা লোড করা হয়েছে");
+  }, [fetchServerLedger, markPendingSync, showToast]);
+
+  const forceOverwriteServer = useCallback(async (): Promise<boolean> => {
+    const ok = await persistState(stateRef.current, { force: true });
+    if (ok) {
+      showToast("লোকাল পরিবর্তন সফলভাবে সার্ভারে সেভ হয়েছে");
+    } else {
+      showToast("সার্ভারে সেভ করা যায়নি — ইন্টারনেট যাচাই করুন", "error");
     }
-  }, [markPendingSync]);
+    return ok;
+  }, [persistState, showToast]);
 
   const retrySyncNow = useCallback(async (): Promise<boolean> => {
     const ok = await persistState(stateRef.current);
@@ -1133,9 +1195,13 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       passwordConfigured,
       signOutOwner,
       syncStatus,
+      syncConflict,
+      syncConflictServerTime,
       isOnline,
       pendingOfflineSync,
       retrySyncNow,
+      reloadFromServer,
+      forceOverwriteServer,
       toast,
       dismissToast,
       showToast,
@@ -1170,9 +1236,13 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       signInWithPassword,
       signOutOwner,
       syncStatus,
+      syncConflict,
+      syncConflictServerTime,
       isOnline,
       pendingOfflineSync,
       retrySyncNow,
+      reloadFromServer,
+      forceOverwriteServer,
       toast,
       dismissToast,
       showToast,
