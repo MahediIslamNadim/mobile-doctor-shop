@@ -17,6 +17,7 @@ import {
   PackagePlus,
   PackageSearch,
   Plus,
+  RotateCcw,
   Search,
   ShoppingCart,
   Trash2,
@@ -40,6 +41,8 @@ import { StockInInvoiceModal } from "./StockInInvoiceModal";
 import { SpecialOrdersModal } from "./SpecialOrdersModal";
 import { DonorBoardModal } from "./DonorBoardModal";
 import { computeDonorBoardSummary, loadDonorBoards } from "@/lib/donorBoards";
+import { PartsRmaModal } from "./PartsRmaModal";
+import { computePartsRmaSummary, loadPartsRma } from "@/lib/partsRma";
 import { computeSpecialOrderSummary, loadSpecialOrders } from "@/lib/specialOrders";
 import {
   InventoryPart,
@@ -70,11 +73,17 @@ export function InventoryView() {
   const [activeSpecialOrderCount, setActiveSpecialOrderCount] = useState(0);
   const [donorBoardModalOpen, setDonorBoardModalOpen] = useState(false);
   const [usableDonorBoardCount, setUsableDonorBoardCount] = useState(0);
+  const [partsRmaModalOpen, setPartsRmaModalOpen] = useState(false);
+  const [openRmaCount, setOpenRmaCount] = useState(0);
+  const [expiringRmaCount, setExpiringRmaCount] = useState(0);
 
   useEffect(() => {
     const loaded = loadSpecialOrders();
     setActiveSpecialOrderCount(computeSpecialOrderSummary(loaded).activeCount);
     setUsableDonorBoardCount(computeDonorBoardSummary(loadDonorBoards()).usableBoards);
+    const rmaSummary = computePartsRmaSummary(loadPartsRma());
+    setOpenRmaCount(rmaSummary.openCount);
+    setExpiringRmaCount(rmaSummary.expiringSoonCount);
   }, []);
 
   // Modal state
@@ -271,6 +280,31 @@ export function InventoryView() {
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPartsRmaModalOpen(true)}
+              className={`ledger-btn-secondary text-xs py-1.5 ${
+                expiringRmaCount > 0
+                  ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2]"
+                  : ""
+              }`}
+              id="inventory-parts-rma-btn"
+              title="ডিফেক্টিভ পার্টস রিটার্ন ও সাপ্লায়ার RMA ওয়ারেন্টি ট্র্যাকার"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              রিটার্ন / RMA
+              {openRmaCount > 0 && (
+                <span
+                  className={`num rounded-[3px] px-1 text-[10px] font-bold ${
+                    expiringRmaCount > 0
+                      ? "bg-[#b91c1c] text-white"
+                      : "bg-[#fffbeb] border border-[#fde68a] text-[#b45309]"
+                  }`}
+                >
+                  {openRmaCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setStockInModalOpen(true)}
@@ -987,6 +1021,14 @@ export function InventoryView() {
         open={donorBoardModalOpen}
         onClose={() => setDonorBoardModalOpen(false)}
         onUsableCountChange={setUsableDonorBoardCount}
+      />
+      <PartsRmaModal
+        open={partsRmaModalOpen}
+        onClose={() => setPartsRmaModalOpen(false)}
+        onOpenCountChange={(openCount, expiringSoon) => {
+          setOpenRmaCount(openCount);
+          setExpiringRmaCount(expiringSoon);
+        }}
       />
     </div>
   );
