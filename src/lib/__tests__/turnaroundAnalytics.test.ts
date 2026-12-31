@@ -9,21 +9,29 @@ import type { RepairJob } from "@/lib/types";
 function makeJob(overrides: Partial<RepairJob>): RepairJob {
   return {
     id: overrides.id ?? "JOB-1",
-    job_code: overrides.job_code ?? "MD-001",
     customer_name: overrides.customer_name ?? "রহিম",
     customer_phone: overrides.customer_phone ?? "01711000000",
+    customer_type: overrides.customer_type ?? "Retail",
     device_model: overrides.device_model ?? "Samsung A52",
     problem: overrides.problem ?? "Display change",
+    imei: overrides.imei ?? "",
+    device_color_mark: overrides.device_color_mark ?? "",
+    photo_url: overrides.photo_url ?? "",
     status: overrides.status ?? "Delivered",
-    estimated_bill: overrides.estimated_bill ?? 2500,
-    advance_paid: overrides.advance_paid ?? 500,
+    service_charge: overrides.service_charge ?? 2500,
+    paid_amount: overrides.paid_amount ?? 500,
+    due_amount: overrides.due_amount ?? 2000,
     parts_cost: overrides.parts_cost ?? 1200,
+    net_profit: overrides.net_profit ?? 1300,
     warranty_days: overrides.warranty_days ?? 7,
+    warranty_expires_at: overrides.warranty_expires_at ?? null,
+    warranty_condition: overrides.warranty_condition ?? "",
+    notes: overrides.notes ?? "",
     seal_code: overrides.seal_code ?? "MD-S1",
     created_at: overrides.created_at ?? "2026-12-20T04:00:00.000Z",
     delivered_at: overrides.delivered_at ?? "2026-12-20T10:00:00.000Z",
     ...overrides,
-  } as RepairJob;
+  };
 }
 
 describe("turnaroundAnalytics", () => {

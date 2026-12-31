@@ -20,14 +20,21 @@ function makeJob(
     customer_type: "Retail",
     device_model: "Redmi Note 11",
     problem: "Display / IC",
+    imei: "",
+    device_color_mark: "",
+    photo_url: "",
     status,
     service_charge,
     parts_cost,
     paid_amount: service_charge,
     due_amount: 0,
+    net_profit: service_charge - parts_cost,
     warranty_days: 7,
+    warranty_expires_at: null,
+    warranty_condition: "",
+    notes: "",
     created_at: "2026-12-28T10:00:00.000Z",
-    updated_at: "2026-12-28T12:00:00.000Z",
+    delivered_at: status === "Delivered" ? "2026-12-28T12:00:00.000Z" : null,
   };
 }
 

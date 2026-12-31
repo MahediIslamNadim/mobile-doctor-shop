@@ -54,7 +54,7 @@ describe("jobPricingSuggester", () => {
     expect(inferPartCategoryFromProblem("Battery backup low")).toBe("battery");
     expect(inferPartCategoryFromProblem("PMI632 Charging IC short")).toBe("ic");
     expect(inferPartCategoryFromProblem("Type-C Charging Port")).toBe(
-      "charging_port"
+      "charging"
     );
   });
 

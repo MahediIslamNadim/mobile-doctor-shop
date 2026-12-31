@@ -52,7 +52,7 @@ export function computeCustomerDirectory(
     const spent = isReturned ? 0 : Math.max(0, Number(job.service_charge || 0));
     const profit = isReturned ? 0 : Number(job.net_profit || 0);
     const due = isReturned ? 0 : Math.max(0, Number(job.due_amount || 0));
-    const warrantyActive = evaluateWarranty(job).state === "active" ? 1 : 0;
+    const warrantyActive = evaluateWarranty(job).state === "valid" ? 1 : 0;
     const visitDateKey = toShopDateKey(job.created_at);
 
     const existing = map.get(key);

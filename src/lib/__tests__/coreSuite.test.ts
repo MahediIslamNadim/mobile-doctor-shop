@@ -87,7 +87,7 @@ describe("Core Calculations Suite", () => {
 });
 
 describe("Core Warranty Engine Suite", () => {
-  it("computes warranty expiry strictly from delivered_at and evaluates active vs expired", () => {
+  it("computes warranty expiry strictly from delivered_at and evaluates valid vs expired", () => {
     expect(computeWarrantyExpiresAt(null, 30)).toBeNull();
     expect(computeWarrantyExpiresAt("2026-12-01T06:00:00.000Z", 0)).toBeNull();
 
@@ -102,7 +102,7 @@ describe("Core Warranty Engine Suite", () => {
     });
 
     const evalActive = evaluateWarranty(activeJob, new Date("2026-12-15T06:00:00.000Z"));
-    expect(evalActive.state).toBe("active");
+    expect(evalActive.state).toBe("valid");
 
     const evalExpired = evaluateWarranty(activeJob, new Date("2027-01-10T06:00:00.000Z"));
     expect(evalExpired.state).toBe("expired");
@@ -145,7 +145,7 @@ describe("Core Inventory Suite", () => {
     expect(isLowStock(afterAdjust.find((p) => p.id === "PT-1")!)).toBe(false);
 
     const summary = computeInventorySummary(parts);
-    expect(summary.totalParts).toBe(2);
+    expect(summary.totalSkus).toBe(2);
     expect(summary.lowStockCount).toBe(1);
     expect(summary.totalStockValue).toBe(2 * 2500 + 10 * 180);
   });

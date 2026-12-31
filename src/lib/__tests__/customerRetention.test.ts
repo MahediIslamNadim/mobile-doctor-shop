@@ -17,6 +17,7 @@ function makeJob(
     created_at?: string;
   }
 ): RepairJob {
+  const status = options?.status ?? "Delivered";
   return {
     id,
     seal_code: id,
@@ -25,14 +26,21 @@ function makeJob(
     customer_type: options?.customer_type ?? "Retail",
     device_model: "Samsung A14",
     problem: "Display",
-    status: options?.status ?? "Delivered",
+    imei: "",
+    device_color_mark: "",
+    photo_url: "",
+    status,
     service_charge,
     parts_cost,
     paid_amount: service_charge,
     due_amount: 0,
+    net_profit: service_charge - parts_cost,
     warranty_days: 7,
+    warranty_expires_at: null,
+    warranty_condition: "",
+    notes: "",
     created_at: options?.created_at ?? "2026-12-20T10:00:00.000Z",
-    updated_at: "2026-12-20T12:00:00.000Z",
+    delivered_at: status === "Delivered" ? "2026-12-20T12:00:00.000Z" : null,
   };
 }
 

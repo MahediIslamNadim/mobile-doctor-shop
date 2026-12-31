@@ -64,13 +64,13 @@ export function inferPartCategoryFromProblem(
     return "ic";
   }
   if (/charg|port|usb|type-c|pin|jack|চার্জিং|পোর্ট/.test(p)) {
-    return "charging_port";
+    return "charging";
   }
   if (/back\s*shell|housing|frame|body|back\s*cover|ব্যাক/.test(p)) {
-    return "back_shell";
+    return "other";
   }
   if (/charger|cable|earphone|protector|glass|cover|accessory/.test(p)) {
-    return "accessory";
+    return "accessories";
   }
   return null;
 }
