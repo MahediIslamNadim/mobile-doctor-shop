@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   detectSensitiveLedgerChanges,
+  extractClientIp,
   hashPasswordScrypt,
   LoginRateLimiter,
+  MAX_CLIENT_IP_LENGTH,
   validateLedgerPayload,
   validateNewPassword,
   verifyPasswordScrypt,
 } from "../security";
 import type { ServerLedgerState } from "../serverStore";
 import { createDefaultSettings } from "../seed";
-import { RepairJob } from "../types";
+import { InventoryPart, RepairJob } from "../types";
 
 function makeJob(id: string): RepairJob {
   return {
@@ -38,6 +40,19 @@ function makeJob(id: string): RepairJob {
   };
 }
 
+function makePart(id: string): InventoryPart {
+  return {
+    id,
+    part_name: "Redmi Note 12 OLED",
+    category: "display",
+    model_compatibility: "Redmi Note 12",
+    qty_in_stock: 4,
+    unit_buy_price: 1200,
+    low_stock_threshold: 2,
+    updated_at: "2026-12-28T06:00:00.000Z",
+  };
+}
+
 describe("LoginRateLimiter", () => {
   it("blocks after max failures and resets on success or window expiry", () => {
     const limiter = new LoginRateLimiter(3, 60_000);
@@ -59,6 +74,39 @@ describe("LoginRateLimiter", () => {
     limiter.recordFailure("1.2.3.4", t0 + 66_000);
     limiter.reset("1.2.3.4");
     expect(limiter.check("1.2.3.4", t0 + 66_000).remainingAttempts).toBe(3);
+  });
+
+  it("caps bucket map size and prunes expired entries to prevent spoofed-IP OOM DoS", () => {
+    const limiter = new LoginRateLimiter(5, 60_000, 3);
+    const t0 = 2_000_000;
+
+    limiter.recordFailure("10.0.0.1", t0);
+    limiter.recordFailure("10.0.0.2", t0 + 100);
+    limiter.recordFailure("10.0.0.3", t0 + 200);
+    expect(limiter.size).toBe(3);
+
+    // Adding a 4th active IP evicts the oldest entry (10.0.0.1)
+    limiter.recordFailure("10.0.0.4", t0 + 300);
+    expect(limiter.size).toBe(3);
+    expect(limiter.check("10.0.0.1", t0 + 400).remainingAttempts).toBe(5);
+    expect(limiter.check("10.0.0.4", t0 + 400).remainingAttempts).toBe(4);
+
+    // After window expires, stale buckets are pruned before inserting new ones
+    limiter.recordFailure("10.0.0.5", t0 + 120_000);
+    expect(limiter.size).toBe(1);
+  });
+});
+
+describe("extractClientIp", () => {
+  it("sanitizes whitespace/control characters and caps oversized header values", () => {
+    const h1 = new Headers({ "x-forwarded-for": " \t203.0.113.5\t , 10.0.0.1 " });
+    expect(extractClientIp(h1)).toBe("203.0.113.5");
+
+    const huge = "a".repeat(200);
+    const h2 = new Headers({ "x-real-ip": huge });
+    expect(extractClientIp(h2).length).toBe(MAX_CLIENT_IP_LENGTH);
+
+    expect(extractClientIp(new Headers())).toBe("local");
   });
 });
 
@@ -94,7 +142,7 @@ describe("validateLedgerPayload", () => {
           description: "Advance",
         },
       ],
-      inventory_parts: [],
+      inventory_parts: [makePart("PT-101")],
       settings: createDefaultSettings(),
     };
 
@@ -109,6 +157,20 @@ describe("validateLedgerPayload", () => {
       jobs: [{ ...makeJob("MD-1002"), service_charge: -100 }],
     };
     expect(validateLedgerPayload(badJob).ok).toBe(false);
+
+    const badPartQty = {
+      ...valid,
+      inventory_parts: [{ ...makePart("PT-102"), qty_in_stock: -5 }],
+    };
+    expect(validateLedgerPayload(badPartQty).ok).toBe(false);
+
+    const badPartCategory = {
+      ...valid,
+      inventory_parts: [
+        { ...makePart("PT-103"), category: "invalid_cat" as InventoryPart["category"] },
+      ],
+    };
+    expect(validateLedgerPayload(badPartCategory).ok).toBe(false);
   });
 });
 

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/auditLog";
-import { extractClientIp, validateNewPassword } from "@/lib/security";
+import {
+  extractClientIp,
+  globalLoginRateLimiter,
+  validateNewPassword,
+} from "@/lib/security";
 import {
   createSessionToken,
   isPasswordConfigured,
@@ -22,6 +26,29 @@ export async function POST(req: NextRequest) {
 
   const ip = extractClientIp(req.headers);
 
+  const preCheck = globalLoginRateLimiter.check(ip);
+  if (!preCheck.allowed) {
+    appendAuditLog({
+      action: "login_rate_limited",
+      severity: "critical",
+      ip,
+      summary: `পাসওয়ার্ড পরিবর্তনে অতিরিক্ত ভুল চেষ্টার কারণে সাময়িকভাবে ব্লক (${preCheck.retryAfterSeconds} সেকেন্ড)`,
+    });
+    return NextResponse.json(
+      {
+        ok: false,
+        error: `অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। অনুগ্রহ করে ${Math.ceil(
+          preCheck.retryAfterSeconds / 60
+        )} মিনিট পর আবার চেষ্টা করুন।`,
+        retryAfterSeconds: preCheck.retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(preCheck.retryAfterSeconds) },
+      }
+    );
+  }
+
   try {
     const body = (await req.json()) as {
       currentPassword?: unknown;
@@ -34,15 +61,28 @@ export async function POST(req: NextRequest) {
       typeof body.newPassword === "string" ? body.newPassword : "";
 
     if (isPasswordConfigured() && !verifyOwnerPassword(currentPassword)) {
+      const afterFail = globalLoginRateLimiter.recordFailure(ip);
       appendAuditLog({
         action: "login_failed",
-        severity: "warning",
+        severity: afterFail.allowed ? "warning" : "critical",
         ip,
-        summary: "পাসওয়ার্ড পরিবর্তনের সময় বর্তমান পাসওয়ার্ড ভুল দেওয়া হয়েছে",
+        summary: afterFail.allowed
+          ? `পাসওয়ার্ড পরিবর্তনের সময় বর্তমান পাসওয়ার্ড ভুল দেওয়া হয়েছে (বাকি চেষ্টা: ${afterFail.remainingAttempts})`
+          : "পাসওয়ার্ড পরিবর্তনে ভুল পাসওয়ার্ড সীমা অতিক্রম — আইপি ১৫ মিনিটের জন্য ব্লক",
       });
       return NextResponse.json(
-        { ok: false, error: "বর্তমান পাসওয়ার্ড সঠিক নয়।" },
-        { status: 400 }
+        {
+          ok: false,
+          error: afterFail.allowed
+            ? `বর্তমান পাসওয়ার্ড সঠিক নয়। বাকি চেষ্টা: ${afterFail.remainingAttempts} বার।`
+            : "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। ১৫ মিনিট পর আবার চেষ্টা করুন।",
+        },
+        {
+          status: afterFail.allowed ? 400 : 429,
+          ...(afterFail.allowed
+            ? {}
+            : { headers: { "Retry-After": String(afterFail.retryAfterSeconds) } }),
+        }
       );
     }
 
@@ -54,6 +94,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    globalLoginRateLimiter.reset(ip);
     saveNewOwnerPassword(newPassword);
     appendAuditLog({
       action: "password_changed",

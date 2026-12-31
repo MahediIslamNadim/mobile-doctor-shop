@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/auditLog";
+import { extractClientIp } from "@/lib/security";
 import { isRequestAuthenticated } from "@/lib/serverAuth";
 import {
   createManualServerSnapshot,
@@ -11,12 +12,6 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function extractClientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim() || "local";
-  return req.headers.get("x-real-ip") || "local";
-}
 
 export async function GET(req: NextRequest) {
   if (!isRequestAuthenticated(req)) {
@@ -57,7 +52,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const ip = extractClientIp(req);
+  const ip = extractClientIp(req.headers);
 
   try {
     const body = (await req.json()) as {

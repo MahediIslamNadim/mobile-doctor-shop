@@ -1,9 +1,16 @@
 import crypto from "crypto";
-import { JOB_STATUSES, RepairJob } from "./types";
+import {
+  InventoryPart,
+  JOB_STATUSES,
+  PART_CATEGORIES,
+  RepairJob,
+} from "./types";
 import type { ServerLedgerState } from "./serverStore";
 
 export const MAX_LOGIN_ATTEMPTS = 5;
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+export const MAX_RATE_LIMIT_BUCKETS = 10_000;
+export const MAX_CLIENT_IP_LENGTH = 64;
 export const MAX_JOBS_PAYLOAD = 50_000;
 export const MAX_TRANSACTIONS_PAYLOAD = 100_000;
 export const MAX_PARTS_PAYLOAD = 20_000;
@@ -22,14 +29,29 @@ interface RateLimitBucket {
 
 /**
  * In-memory IP-based login rate limiter (5 failed attempts per 15-minute window).
+ * Bounded by `maxEntries` with automatic expiry pruning to prevent memory-exhaustion DoS
+ * from spoofed X-Forwarded-For headers.
  */
 export class LoginRateLimiter {
   private buckets = new Map<string, RateLimitBucket>();
 
   constructor(
     private readonly maxAttempts: number = MAX_LOGIN_ATTEMPTS,
-    private readonly windowMs: number = LOGIN_WINDOW_MS
+    private readonly windowMs: number = LOGIN_WINDOW_MS,
+    private readonly maxEntries: number = MAX_RATE_LIMIT_BUCKETS
   ) {}
+
+  get size(): number {
+    return this.buckets.size;
+  }
+
+  private pruneExpired(now: number): void {
+    for (const [k, b] of this.buckets.entries()) {
+      if (b.blockedUntil <= now && now - b.firstFailureAt > this.windowMs) {
+        this.buckets.delete(k);
+      }
+    }
+  }
 
   check(key: string, now: number = Date.now()): RateLimitCheckResult {
     const bucket = this.buckets.get(key);
@@ -71,6 +93,14 @@ export class LoginRateLimiter {
   recordFailure(key: string, now: number = Date.now()): RateLimitCheckResult {
     let bucket = this.buckets.get(key);
     if (!bucket || now - bucket.firstFailureAt > this.windowMs) {
+      if (!bucket && this.buckets.size >= this.maxEntries) {
+        this.pruneExpired(now);
+        while (this.buckets.size >= this.maxEntries) {
+          const oldestKey = this.buckets.keys().next().value;
+          if (oldestKey === undefined) break;
+          this.buckets.delete(oldestKey);
+        }
+      }
       bucket = { failures: 0, firstFailureAt: now, blockedUntil: 0 };
     }
     bucket.failures += 1;
@@ -88,13 +118,19 @@ export class LoginRateLimiter {
 
 export const globalLoginRateLimiter = new LoginRateLimiter();
 
+function sanitizeIpToken(raw: string): string {
+  const cleaned = raw.replace(/[\r\n\t\0]/g, "").trim();
+  if (!cleaned) return "";
+  return cleaned.slice(0, MAX_CLIENT_IP_LENGTH);
+}
+
 export function extractClientIp(headers: Headers): string {
   const xff = headers.get("x-forwarded-for");
   if (xff) {
-    const first = xff.split(",")[0]?.trim();
+    const first = sanitizeIpToken(xff.split(",")[0] || "");
     if (first) return first;
   }
-  const realIp = headers.get("x-real-ip")?.trim();
+  const realIp = sanitizeIpToken(headers.get("x-real-ip") || "");
   if (realIp) return realIp;
   return "local";
 }
@@ -152,7 +188,8 @@ export function verifyPasswordScrypt(
 }
 
 /**
- * Validates PUT /api/ledger payloads to prevent malformed writes or oversized payloads.
+ * Validates PUT /api/ledger and backup restore payloads to prevent malformed writes
+ * or oversized payloads.
  */
 export function validateLedgerPayload(
   body: unknown
@@ -255,6 +292,59 @@ export function validateLedgerPayload(
       t.amount < 0
     ) {
       return { ok: false, error: `Invalid transaction amount at ${t.id}` };
+    }
+  }
+
+  if (Array.isArray(payload.inventory_parts)) {
+    for (let i = 0; i < payload.inventory_parts.length; i++) {
+      const p = payload.inventory_parts[i] as Partial<InventoryPart> | null;
+      if (
+        !p ||
+        typeof p !== "object" ||
+        typeof p.id !== "string" ||
+        !p.id.trim()
+      ) {
+        return {
+          ok: false,
+          error: `Invalid inventory part at index ${i}: missing id`,
+        };
+      }
+      if (!p.category || !PART_CATEGORIES.includes(p.category)) {
+        return {
+          ok: false,
+          error: `Invalid inventory part category at ${p.id}`,
+        };
+      }
+      if (
+        typeof p.qty_in_stock !== "number" ||
+        !Number.isFinite(p.qty_in_stock) ||
+        p.qty_in_stock < 0
+      ) {
+        return {
+          ok: false,
+          error: `Invalid qty_in_stock at ${p.id}`,
+        };
+      }
+      if (
+        typeof p.unit_buy_price !== "number" ||
+        !Number.isFinite(p.unit_buy_price) ||
+        p.unit_buy_price < 0
+      ) {
+        return {
+          ok: false,
+          error: `Invalid unit_buy_price at ${p.id}`,
+        };
+      }
+      if (
+        typeof p.low_stock_threshold !== "number" ||
+        !Number.isFinite(p.low_stock_threshold) ||
+        p.low_stock_threshold < 0
+      ) {
+        return {
+          ok: false,
+          error: `Invalid low_stock_threshold at ${p.id}`,
+        };
+      }
     }
   }
 

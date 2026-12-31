@@ -3,10 +3,11 @@ import fs from "fs";
 import path from "path";
 import { NextRequest } from "next/server";
 import { hashPasswordScrypt, verifyPasswordScrypt } from "./security";
-import { getDataDir } from "./serverStore";
+import { getDataDir, writeFileAtomic } from "./serverStore";
 
 export const SESSION_COOKIE_NAME = "md_owner_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const HEX_64_RE = /^[a-f0-9]{64}$/;
 
 interface OwnerAuthOverride {
   password_hash: string;
@@ -62,12 +63,7 @@ export function saveNewOwnerPassword(newPassword: string): void {
     updated_at: new Date().toISOString(),
   };
   const filePath = getOwnerAuthFilePath();
-  const tmpPath = `${filePath}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), {
-    encoding: "utf8",
-    mode: 0o600,
-  });
-  fs.renameSync(tmpPath, filePath);
+  writeFileAtomic(filePath, JSON.stringify(next, null, 2), { mode: 0o600 });
 }
 
 function getSigningSecret(): string {
@@ -116,6 +112,7 @@ export function verifySessionToken(token: string | undefined | null): boolean {
   const parts = token.split(".");
   if (parts.length !== 3) return false;
   const [expStr, nonce, sig] = parts;
+  if (!nonce || !HEX_64_RE.test(sig)) return false;
   const exp = Number(expStr);
   if (!Number.isFinite(exp) || exp < Date.now()) return false;
   const payload = `${expStr}.${nonce}`;
@@ -123,14 +120,10 @@ export function verifySessionToken(token: string | undefined | null): boolean {
     .createHmac("sha256", getSigningSecret())
     .update(payload)
     .digest("hex");
-  try {
-    return crypto.timingSafeEqual(
-      Buffer.from(sig, "utf8"),
-      Buffer.from(expectedSig, "utf8")
-    );
-  } catch {
-    return false;
-  }
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, expectedBuf);
 }
 
 export function isRequestAuthenticated(req: NextRequest): boolean {

@@ -1,10 +1,13 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { validateLedgerPayload } from "./security";
 import {
   getBackupsDir,
   getDbPath,
   readServerStore,
   ServerLedgerState,
+  writeFileAtomic,
   writeServerStore,
 } from "./serverStore";
 
@@ -41,6 +44,24 @@ export function isSafeBackupFilename(filename: string): boolean {
     return false;
   }
   return SAFE_BACKUP_FILENAME_RE.test(filename);
+}
+
+/**
+ * Resolves a validated backup filename strictly inside the backups directory
+ * and rejects symlinks or non-regular files.
+ */
+function resolveConfinedBackupFile(filename: string): string | null {
+  if (!isSafeBackupFilename(filename)) return null;
+  const backupsDir = path.resolve(getBackupsDir());
+  const resolved = path.resolve(backupsDir, filename);
+  if (!resolved.startsWith(backupsDir + path.sep)) return null;
+  try {
+    const lstat = fs.lstatSync(resolved);
+    if (lstat.isSymbolicLink() || !lstat.isFile()) return null;
+    return resolved;
+  } catch {
+    return null;
+  }
 }
 
 export function formatByteSize(bytes: number): string {
@@ -96,10 +117,9 @@ export function listServerBackupsAndHealth(): ServerStorageHealth {
   if (fs.existsSync(backupsDir)) {
     const entries = fs.readdirSync(backupsDir);
     for (const filename of entries) {
-      if (!isSafeBackupFilename(filename)) continue;
-      const fullPath = path.join(backupsDir, filename);
+      const fullPath = resolveConfinedBackupFile(filename);
+      if (!fullPath) continue;
       try {
-        if (!fs.statSync(fullPath).isFile()) continue;
         backups.push(inspectBackupFile(fullPath, filename));
       } catch {
         // skip unreadable entries
@@ -129,17 +149,24 @@ export function createManualServerSnapshot(prefix = "manual"): ServerBackupInfo 
     .replace(/[:.]/g, "-")
     .slice(0, 19);
   const safePrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, "") || "manual";
-  const filename = `${safePrefix}-${stamp}.json`;
-  const fullPath = path.join(backupsDir, filename);
-  fs.writeFileSync(fullPath, JSON.stringify(current, null, 2), "utf8");
+  let filename = `${safePrefix}-${stamp}.json`;
+  let fullPath = path.join(backupsDir, filename);
+
+  // Avoid silent overwrites when multiple snapshots are created within the same second
+  if (fs.existsSync(fullPath)) {
+    const suffix = crypto.randomBytes(3).toString("hex");
+    filename = `${safePrefix}-${stamp}-${suffix}.json`;
+    fullPath = path.join(backupsDir, filename);
+  }
+
+  writeFileAtomic(fullPath, JSON.stringify(current, null, 2));
 
   return inspectBackupFile(fullPath, filename);
 }
 
 export function readServerBackupRaw(filename: string): string | null {
-  if (!isSafeBackupFilename(filename)) return null;
-  const fullPath = path.join(getBackupsDir(), filename);
-  if (!fs.existsSync(fullPath)) return null;
+  const fullPath = resolveConfinedBackupFile(filename);
+  if (!fullPath) return null;
   return fs.readFileSync(fullPath, "utf8");
 }
 
@@ -170,6 +197,11 @@ export function restoreFromServerBackup(filename: string): {
     typeof parsed.settings !== "object"
   ) {
     throw new Error("ব্যাকআপ ফাইলে প্রয়োজনীয় jobs, transactions বা settings নেই।");
+  }
+
+  const validation = validateLedgerPayload(parsed);
+  if (!validation.ok) {
+    throw new Error(`ব্যাকআপ ডেটা যাচাই ব্যর্থ হয়েছে: ${validation.error}`);
   }
 
   // Always capture a safety snapshot of current state before restoring
