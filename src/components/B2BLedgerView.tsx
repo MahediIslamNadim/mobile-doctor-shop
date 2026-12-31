@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Banknote,
   Download,
+  FileSpreadsheet,
   MessageCircle,
   Printer,
   ReceiptText,
@@ -27,6 +28,8 @@ import { RepairJob } from "@/lib/types";
 import { evaluateWarranty } from "@/lib/warranty";
 import { JobStatusBadge, WarrantyBadge } from "./StatusBadge";
 import { B2BSettlementModal } from "./B2BSettlementModal";
+import { RepairQuotationsModal } from "./RepairQuotationsModal";
+import { computeQuotationSummary, loadRepairQuotations } from "@/lib/repairQuotations";
 
 interface B2BLedgerViewProps {
   onEditJob: (job: RepairJob) => void;
@@ -48,6 +51,12 @@ export function B2BLedgerView({
   const [onlyDue, setOnlyDue] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [settlementPartnerKey, setSettlementPartnerKey] = useState<string | null>(null);
+  const [quotationsOpen, setQuotationsOpen] = useState(false);
+  const [pendingQuoteCount, setPendingQuoteCount] = useState(0);
+
+  useEffect(() => {
+    setPendingQuoteCount(computeQuotationSummary(loadRepairQuotations()).pendingCount);
+  }, []);
 
   const availableMonths = useMemo(() => getAvailableB2BMonths(jobs), [jobs]);
   const overview = useMemo(
@@ -220,6 +229,21 @@ export function B2BLedgerView({
             <span className="text-[11px] text-[#4b5563] hidden sm:inline">
               নতুন জবে ধরন <strong>B2B</strong> দিলে এখানে অটো যুক্ত হয়
             </span>
+            <button
+              type="button"
+              onClick={() => setQuotationsOpen(true)}
+              className="ledger-btn-secondary py-1 px-2.5 text-[11px]"
+              id="b2b-quotations-btn"
+              title="কাস্টমার ও B2B রিপেয়ার কোটেশন ও এস্টিমেট রেজিস্টার"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#0f766e]" />
+              কোটেশন খাতা
+              {pendingQuoteCount > 0 && (
+                <span className="num rounded-[3px] bg-[#fffbeb] border border-[#fde68a] text-[#b45309] px-1 text-[10px] font-bold">
+                  {pendingQuoteCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={handleExportB2BCsv}
@@ -571,6 +595,11 @@ export function B2BLedgerView({
       <B2BSettlementModal
         partner={settlementPartner}
         onClose={() => setSettlementPartnerKey(null)}
+      />
+      <RepairQuotationsModal
+        open={quotationsOpen}
+        onClose={() => setQuotationsOpen(false)}
+        onPendingCountChange={setPendingQuoteCount}
       />
     </div>
   );
