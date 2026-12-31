@@ -33,6 +33,7 @@ import { WHATSAPP_TEMPLATE_PLACEHOLDERS } from "@/lib/receiptTemplates";
 import { runDataHealthAudit } from "@/lib/dataHealthAudit";
 import { WorkshopAssetsPanel } from "./WorkshopAssetsPanel";
 import {
+  DEFAULT_SHOP_MAP_URL,
   DEFAULT_WHATSAPP_RECEIPT_TEMPLATE,
   LedgerBackupPayload,
   ThermalPaperWidth,
@@ -78,6 +79,9 @@ export function SettingsBackupView() {
 
   const [shopName, setShopName] = useState(settings.shop_name);
   const [shopLocation, setShopLocation] = useState(settings.shop_location);
+  const [shopMapUrl, setShopMapUrl] = useState(
+    settings.shop_map_url || DEFAULT_SHOP_MAP_URL
+  );
   const [shopPhone, setShopPhone] = useState(settings.shop_phone);
   const [defaultCondition, setDefaultCondition] = useState(
     settings.default_warranty_condition
@@ -223,6 +227,7 @@ export function SettingsBackupView() {
   useEffect(() => {
     setShopName(settings.shop_name);
     setShopLocation(settings.shop_location);
+    setShopMapUrl(settings.shop_map_url || DEFAULT_SHOP_MAP_URL);
     setShopPhone(settings.shop_phone);
     setDefaultCondition(settings.default_warranty_condition);
     setThermalPaperWidth(settings.thermal_paper_width || "58mm");
@@ -236,6 +241,7 @@ export function SettingsBackupView() {
     await updateSettings({
       shop_name: shopName.trim() || "Mobile Doctor",
       shop_location: shopLocation.trim(),
+      shop_map_url: shopMapUrl.trim() || DEFAULT_SHOP_MAP_URL,
       shop_phone: shopPhone.trim(),
       default_warranty_condition: defaultCondition.trim(),
       thermal_paper_width: thermalPaperWidth,
@@ -734,6 +740,31 @@ export function SettingsBackupView() {
                 <option value="80mm">80mm (বড় থার্মাল রোল)</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block font-semibold text-[#111827]">
+                গুগল ম্যাপস লোকেশন লিংক (Google Maps URL)
+              </label>
+              {shopMapUrl.trim() && (
+                <a
+                  href={shopMapUrl.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] font-semibold text-[#0f766e] hover:underline"
+                >
+                  ম্যাপে দেখুন ↗
+                </a>
+              )}
+            </div>
+            <input
+              type="url"
+              className="ledger-input num"
+              placeholder="https://maps.app.goo.gl/..."
+              value={shopMapUrl}
+              onChange={(e) => setShopMapUrl(e.target.value)}
+            />
           </div>
 
           <div>
