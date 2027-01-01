@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   Clock,
   Download,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { formatDateTime } from "@/lib/format";
+import { sanitizePhotoUrl } from "@/lib/photoEvidence";
 import { RepairJob } from "@/lib/types";
 import {
   buildWarrantyRegister,
@@ -23,6 +25,7 @@ import {
   WarrantyFilterTab,
   WarrantyRegisterItem,
 } from "@/lib/warrantyRegister";
+import { PhotoEvidenceModal } from "./PhotoEvidenceModal";
 
 interface WarrantyLookupModalProps {
   open: boolean;
@@ -40,6 +43,7 @@ export function WarrantyLookupModal({
   const { jobs, jobEvents } = useLedger();
   const [query, setQuery] = useState("");
   const [filterTab, setFilterTab] = useState<WarrantyFilterTab>("all");
+  const [photoJob, setPhotoJob] = useState<RepairJob | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -304,7 +308,17 @@ export function WarrantyLookupModal({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {sanitizePhotoUrl(exactVerifyItem.job.photo_url) && (
+                <button
+                  type="button"
+                  onClick={() => setPhotoJob(exactVerifyItem.job)}
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-[#99f6e4] bg-[#f0fdfa] px-2.5 py-1.5 text-[11px] font-semibold text-[#0f766e] hover:bg-[#ccfbf1] cursor-pointer"
+                >
+                  <Camera className="w-3 h-3" />
+                  প্রুফ ছবি
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -395,6 +409,17 @@ export function WarrantyLookupModal({
                     </td>
                     <td className="py-2 px-3 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
+                        {sanitizePhotoUrl(item.job.photo_url) && (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoJob(item.job)}
+                            className="inline-flex items-center gap-1 rounded-[4px] border border-[#99f6e4] bg-[#f0fdfa] py-1 px-2 text-[11px] font-semibold text-[#0f766e] hover:bg-[#ccfbf1] cursor-pointer"
+                            title="ড্যামেজ প্রুফ ছবি দেখুন"
+                          >
+                            <Camera className="w-3 h-3" />
+                            প্রুফ
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -425,6 +450,8 @@ export function WarrantyLookupModal({
           )}
         </div>
       </div>
+
+      <PhotoEvidenceModal job={photoJob} onClose={() => setPhotoJob(null)} />
     </div>
   );
 }

@@ -61,7 +61,12 @@ export function isSafeUploadFilename(filename: string): boolean {
   if (!filename || filename.length > 180) {
     return false;
   }
-  if (filename.includes("..") || filename.includes("/") || filename.includes("\\") || filename.includes("\0")) {
+  if (
+    filename.includes("..") ||
+    filename.includes("/") ||
+    filename.includes("\\") ||
+    filename.includes("\0")
+  ) {
     return false;
   }
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(filename)) {
@@ -87,4 +92,38 @@ export function resolveSafeUploadPath(
     return null;
   }
   return candidate;
+}
+
+/**
+ * Builds a deterministic weak HTTP ETag from file size and modification time
+ * so browsers can revalidate cached damage-proof photos with 304 Not Modified.
+ */
+export function buildUploadEtag(sizeBytes: number, mtimeMs: number): string {
+  const safeSize = Math.max(0, Math.floor(sizeBytes));
+  const safeMtime = Math.max(0, Math.floor(mtimeMs));
+  return `W/"${safeSize.toString(16)}-${safeMtime.toString(16)}"`;
+}
+
+/**
+ * Evaluates an HTTP If-None-Match header against the current ETag using RFC 9110 weak comparison.
+ */
+export function isEtagMatch(
+  ifNoneMatchHeader: string | null | undefined,
+  currentEtag: string
+): boolean {
+  if (!ifNoneMatchHeader || !currentEtag) {
+    return false;
+  }
+  const normalize = (tag: string) => tag.trim().replace(/^W\//, "");
+  const expected = normalize(currentEtag);
+  if (!expected) return false;
+
+  for (const part of ifNoneMatchHeader.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    if (trimmed === "*" || normalize(trimmed) === expected) {
+      return true;
+    }
+  }
+  return false;
 }

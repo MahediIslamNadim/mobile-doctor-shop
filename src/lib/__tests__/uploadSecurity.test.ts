@@ -7,7 +7,9 @@ import {
   escapeCsvCell,
 } from "../backup";
 import {
+  buildUploadEtag,
   detectImageFormatFromBytes,
+  isEtagMatch,
   isSafeUploadFilename,
   resolveSafeUploadPath,
 } from "../uploadSecurity";
@@ -64,6 +66,19 @@ describe("uploadSecurity", () => {
     expect(resolved).toBe(path.resolve(root, "phone-1234-abcd.png"));
     expect(resolveSafeUploadPath(root, "../mobile-doctor-db.json")).toBeNull();
     expect(resolveSafeUploadPath(root, "..")).toBeNull();
+  });
+
+  it("builds deterministic weak ETags and evaluates If-None-Match headers", () => {
+    const etag = buildUploadEtag(4096, 1735689600000);
+    expect(etag).toBe(`W/"${(4096).toString(16)}-${(1735689600000).toString(16)}"`);
+
+    expect(isEtagMatch(etag, etag)).toBe(true);
+    expect(isEtagMatch(etag.replace(/^W\//, ""), etag)).toBe(true);
+    expect(isEtagMatch(`"other", ${etag}`, etag)).toBe(true);
+    expect(isEtagMatch("*", etag)).toBe(true);
+    expect(isEtagMatch(`W/"1-2"`, etag)).toBe(false);
+    expect(isEtagMatch(null, etag)).toBe(false);
+    expect(isEtagMatch("", etag)).toBe(false);
   });
 });
 
