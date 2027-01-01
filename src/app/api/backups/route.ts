@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/auditLog";
+import { verifySameOrigin } from "@/lib/requestOrigin";
+import { extractClientIp } from "@/lib/security";
 import { isRequestAuthenticated } from "@/lib/serverAuth";
 import {
   createManualServerSnapshot,
@@ -13,15 +15,12 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function extractClientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim() || "local";
-  return req.headers.get("x-real-ip") || "local";
-}
-
 export async function GET(req: NextRequest) {
   if (!isRequestAuthenticated(req)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const downloadFile = req.nextUrl.searchParams.get("download");
@@ -29,14 +28,14 @@ export async function GET(req: NextRequest) {
     if (!isSafeBackupFilename(downloadFile)) {
       return NextResponse.json(
         { error: "Invalid backup filename" },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
     const raw = readServerBackupRaw(downloadFile);
     if (!raw) {
       return NextResponse.json(
         { error: "Backup file not found" },
-        { status: 404 }
+        { status: 404, headers: { "Cache-Control": "no-store" } }
       );
     }
     return new NextResponse(raw, {
@@ -62,11 +61,22 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isRequestAuthenticated(req)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const originCheck = verifySameOrigin(req.headers);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { error: "অননুমোদিত উৎস থেকে রিকোয়েস্ট ব্লক করা হয়েছে।" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
-  const ip = extractClientIp(req);
+  if (!isRequestAuthenticated(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const ip = extractClientIp(req.headers);
 
   try {
     const body = (await req.json()) as {
@@ -76,11 +86,25 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "create") {
       const snapshot = createManualServerSnapshot("manual");
-      return NextResponse.json({
-        ok: true,
-        snapshot,
-        message: `সার্ভার স্ন্যাপশট তৈরি হয়েছে: ${snapshot.filename}`,
+      appendAuditLog({
+        action: "backup_created",
+        severity: "info",
+        ip,
+        summary: `ম্যানুয়াল সার্ভার স্ন্যাপশট তৈরি হয়েছে: ${snapshot.filename}`,
+        details: {
+          filename: snapshot.filename,
+          sizeBytes: snapshot.sizeBytes,
+          sha256Short: snapshot.sha256Short,
+        },
       });
+      return NextResponse.json(
+        {
+          ok: true,
+          snapshot,
+          message: `সার্ভার স্ন্যাপশট তৈরি হয়েছে: ${snapshot.filename}`,
+        },
+        { headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     if (body.action === "restore") {
@@ -98,11 +122,14 @@ export async function POST(req: NextRequest) {
           transactionsCount: result.restored.transactions.length,
         },
       });
-      return NextResponse.json({
-        ok: true,
-        safetySnapshot: result.safetySnapshot,
-        message: `স্ন্যাপশট (${filename}) রিস্টোর সম্পন্ন হয়েছে।`,
-      });
+      return NextResponse.json(
+        {
+          ok: true,
+          safetySnapshot: result.safetySnapshot,
+          message: `স্ন্যাপশট (${filename}) রিস্টোর সম্পন্ন হয়েছে।`,
+        },
+        { headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     if (body.action === "delete") {
@@ -115,30 +142,47 @@ export async function POST(req: NextRequest) {
         summary: `পুরনো সার্ভার স্ন্যাপশট (${filename}) মুছে ফেলা হয়েছে`,
         details: { deletedSnapshot: result.deleted },
       });
-      return NextResponse.json({
-        ok: true,
-        deleted: result.deleted,
-        message: `স্ন্যাপশট (${result.deleted}) মুছে ফেলা হয়েছে।`,
-      });
+      return NextResponse.json(
+        {
+          ok: true,
+          deleted: result.deleted,
+          message: `স্ন্যাপশট (${result.deleted}) মুছে ফেলা হয়েছে।`,
+        },
+        { headers: { "Cache-Control": "no-store" } }
+      );
     }
 
     return NextResponse.json(
       { error: "অজানা অ্যাকশন।" },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "সার্ভার ব্যাকআপ অ্যাকশন ব্যর্থ হয়েছে।";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: message },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
   }
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!isRequestAuthenticated(req)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const originCheck = verifySameOrigin(req.headers);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { error: "অননুমোদিত উৎস থেকে রিকোয়েস্ট ব্লক করা হয়েছে।" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
-  const ip = extractClientIp(req);
+  if (!isRequestAuthenticated(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const ip = extractClientIp(req.headers);
   const filename = req.nextUrl.searchParams.get("filename") || "";
 
   try {
@@ -150,14 +194,20 @@ export async function DELETE(req: NextRequest) {
       summary: `পুরনো সার্ভার স্ন্যাপশট (${filename}) মুছে ফেলা হয়েছে`,
       details: { deletedSnapshot: result.deleted },
     });
-    return NextResponse.json({
-      ok: true,
-      deleted: result.deleted,
-      message: `স্ন্যাপশট (${result.deleted}) মুছে ফেলা হয়েছে।`,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        deleted: result.deleted,
+        message: `স্ন্যাপশট (${result.deleted}) মুছে ফেলা হয়েছে।`,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "স্ন্যাপশট মুছে ফেলা যায়নি।";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(
+      { error: message },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
   }
 }

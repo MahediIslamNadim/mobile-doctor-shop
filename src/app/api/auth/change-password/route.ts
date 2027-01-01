@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/auditLog";
+import { verifySameOrigin } from "@/lib/requestOrigin";
 import {
   extractClientIp,
   globalPasswordChangeRateLimiter,
@@ -18,6 +19,14 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const originCheck = verifySameOrigin(req.headers);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { ok: false, error: "অননুমোদিত উৎস থেকে রিকোয়েস্ট ব্লক করা হয়েছে।" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   if (!isRequestAuthenticated(req)) {
     return NextResponse.json(
       { ok: false, error: "Unauthorized" },

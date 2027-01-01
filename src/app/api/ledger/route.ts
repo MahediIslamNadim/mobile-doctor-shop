@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/auditLog";
 import {
+  checkContentLengthLimit,
+  MAX_LEDGER_BODY_BYTES,
+  verifySameOrigin,
+} from "@/lib/requestOrigin";
+import {
   detectSensitiveLedgerChanges,
   extractClientIp,
   validateLedgerPayload,
@@ -16,7 +21,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   if (!isRequestAuthenticated(req)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
   }
   return NextResponse.json(readServerStore(), {
     headers: {
@@ -26,16 +34,36 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!isRequestAuthenticated(req)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const originCheck = verifySameOrigin(req.headers);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { error: "অননুমোদিত উৎস থেকে রিকোয়েস্ট ব্লক করা হয়েছে।" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
   }
+
+  if (!isRequestAuthenticated(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const sizeCheck = checkContentLengthLimit(req.headers, MAX_LEDGER_BODY_BYTES);
+  if (!sizeCheck.ok) {
+    return NextResponse.json(
+      { error: sizeCheck.reason },
+      { status: 413, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   try {
     const body = (await req.json()) as unknown;
     const validation = validateLedgerPayload(body);
     if (!validation.ok) {
       return NextResponse.json(
         { error: validation.error },
-        { status: 400 }
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -54,7 +82,7 @@ export async function PUT(req: NextRequest) {
             "অন্য একটি ট্যাব বা ডিভাইস থেকে ইতিমধ্যে নতুন ডাটা সেভ হয়েছে। পেজ রিলোড করে আবার চেষ্টা করুন।",
           server_updated_at: prev.updated_at,
         },
-        { status: 409 }
+        { status: 409, headers: { "Cache-Control": "no-store" } }
       );
     }
 
@@ -76,11 +104,14 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: true, updated_at: saved.updated_at });
+    return NextResponse.json(
+      { ok: true, updated_at: saved.updated_at },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch {
     return NextResponse.json(
       { error: "Failed to save ledger" },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 }
