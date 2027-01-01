@@ -8,7 +8,7 @@ import {
   verifySameOrigin,
 } from "@/lib/requestOrigin";
 import { isRequestAuthenticated } from "@/lib/serverAuth";
-import { getUploadsDir } from "@/lib/serverStore";
+import { getUploadsDir, writeBufferAtomically } from "@/lib/serverStore";
 import { detectImageFormatFromBytes } from "@/lib/uploadSecurity";
 
 export const runtime = "nodejs";
@@ -73,9 +73,9 @@ export async function POST(req: NextRequest) {
     }
 
     const uploadsDir = getUploadsDir();
-    fs.mkdirSync(uploadsDir, { recursive: true });
+    fs.mkdirSync(uploadsDir, { recursive: true, mode: 0o700 });
     const filename = `phone-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${detected.ext}`;
-    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+    writeBufferAtomically(path.join(uploadsDir, filename), buffer);
 
     return NextResponse.json(
       { ok: true, url: `/api/uploads/${filename}` },

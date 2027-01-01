@@ -5,6 +5,9 @@ import { todayDateKey } from "@/lib/format";
 import { createDefaultSettings, createSeedDataset } from "@/lib/seed";
 import { CashTransaction, InventoryPart, JobEvent, RepairJob, ShopSettings } from "@/lib/types";
 
+export const MAX_DAILY_SNAPSHOTS = 30;
+const DAILY_SNAPSHOT_RE = /^\d{4}-\d{2}-\d{2}\.json$/;
+
 export interface ServerLedgerState {
   jobs: RepairJob[];
   job_events: Record<string, JobEvent[]>;
@@ -37,17 +40,15 @@ export function getUploadsDir(): string {
 }
 
 function ensureDirs(): void {
-  fs.mkdirSync(getDataDir(), { recursive: true });
-  fs.mkdirSync(getBackupsDir(), { recursive: true });
-  fs.mkdirSync(getUploadsDir(), { recursive: true });
+  fs.mkdirSync(getDataDir(), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(getBackupsDir(), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(getUploadsDir(), { recursive: true, mode: 0o700 });
 }
 
 /**
- * Writes UTF-8 content atomically using a unique temp file + fsync + rename.
- * Prevents concurrent writes from clobbering a shared `.tmp` file or leaving
- * half-written JSON on power loss.
+ * Writes binary Buffer content atomically using a unique temp file + fsync + rename.
  */
-export function writeFileAtomically(targetPath: string, content: string): void {
+export function writeBufferAtomically(targetPath: string, data: Buffer): void {
   const dir = path.dirname(targetPath);
   const base = path.basename(targetPath);
   const uniqueSuffix = `${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString("hex")}`;
@@ -56,7 +57,7 @@ export function writeFileAtomically(targetPath: string, content: string): void {
   let fd: number | null = null;
   try {
     fd = fs.openSync(tmpPath, "w", 0o600);
-    fs.writeFileSync(fd, content, "utf8");
+    fs.writeFileSync(fd, data);
     try {
       fs.fsyncSync(fd);
     } catch {
@@ -82,6 +83,15 @@ export function writeFileAtomically(targetPath: string, content: string): void {
     }
     throw err;
   }
+}
+
+/**
+ * Writes UTF-8 content atomically using a unique temp file + fsync + rename.
+ * Prevents concurrent writes from clobbering a shared `.tmp` file or leaving
+ * half-written JSON on power loss.
+ */
+export function writeFileAtomically(targetPath: string, content: string): void {
+  writeBufferAtomically(targetPath, Buffer.from(content, "utf8"));
 }
 
 function normalizeParsedState(parsed: Partial<ServerLedgerState>): ServerLedgerState {
@@ -134,21 +144,40 @@ function quarantineCorruptDb(dbPath: string): void {
 }
 
 /**
- * Attempts to recover the newest valid JSON snapshot from `./data/backups/`.
+ * Attempts to recover the newest valid JSON snapshot from `./data/backups/`
+ * ordered by file modification time descending (with filename descending tie-breaker),
+ * so daily `YYYY-MM-DD.json` snapshots are never shadowed by older `pre-update-*` files.
  */
 export function recoverFromLatestBackup(): ServerLedgerState | null {
   try {
     const backupsDir = getBackupsDir();
     if (!fs.existsSync(backupsDir)) return null;
-    const files = fs
+
+    const candidates = fs
       .readdirSync(backupsDir)
       .filter((f) => f.endsWith(".json") && !f.startsWith("."))
-      .sort()
-      .reverse();
+      .map((name) => {
+        const fullPath = path.join(backupsDir, name);
+        try {
+          const stat = fs.statSync(fullPath);
+          return stat.isFile() ? { name, fullPath, mtimeMs: stat.mtimeMs } : null;
+        } catch {
+          return null;
+        }
+      })
+      .filter(
+        (item): item is { name: string; fullPath: string; mtimeMs: number } =>
+          item !== null
+      )
+      .sort((a, b) =>
+        b.mtimeMs !== a.mtimeMs
+          ? b.mtimeMs - a.mtimeMs
+          : b.name.localeCompare(a.name)
+      );
 
-    for (const file of files) {
+    for (const candidate of candidates) {
       try {
-        const raw = fs.readFileSync(path.join(backupsDir, file), "utf8");
+        const raw = fs.readFileSync(candidate.fullPath, "utf8");
         const parsed: unknown = JSON.parse(raw);
         if (isValidParsedLedgerObject(parsed)) {
           return normalizeParsedState(parsed);
@@ -163,6 +192,11 @@ export function recoverFromLatestBackup(): ServerLedgerState | null {
   return null;
 }
 
+/**
+ * Writes today's daily snapshot (`YYYY-MM-DD.json`) and prunes only daily
+ * snapshots beyond `MAX_DAILY_SNAPSHOTS` (30), leaving `manual-*`,
+ * `pre-restore-*`, and `pre-update-*` snapshots untouched.
+ */
 function writeDailySnapshot(jsonPayload: string): void {
   try {
     const backupsDir = getBackupsDir();
@@ -170,12 +204,12 @@ function writeDailySnapshot(jsonPayload: string): void {
     const snapPath = path.join(backupsDir, `${today}.json`);
     writeFileAtomically(snapPath, jsonPayload);
 
-    const files = fs
+    const dailyFiles = fs
       .readdirSync(backupsDir)
-      .filter((f) => f.endsWith(".json") && !f.startsWith("."))
+      .filter((f) => DAILY_SNAPSHOT_RE.test(f))
       .sort();
-    if (files.length > 30) {
-      for (const old of files.slice(0, files.length - 30)) {
+    if (dailyFiles.length > MAX_DAILY_SNAPSHOTS) {
+      for (const old of dailyFiles.slice(0, dailyFiles.length - MAX_DAILY_SNAPSHOTS)) {
         try {
           fs.unlinkSync(path.join(backupsDir, old));
         } catch {
