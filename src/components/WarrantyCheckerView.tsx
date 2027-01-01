@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  Camera,
   CheckCircle2,
   Clock,
   Download,
@@ -29,6 +30,8 @@ import {
   exportWarrantyRegisterCsv,
   filterWarrantyRegister,
 } from "@/lib/warrantyRegister";
+import { sanitizePhotoUrl } from "@/lib/photoEvidence";
+import { PhotoEvidenceModal } from "./PhotoEvidenceModal";
 import { CustomerTypeBadge, JobStatusBadge } from "./StatusBadge";
 
 interface WarrantyCheckerViewProps {
@@ -43,6 +46,7 @@ export function WarrantyCheckerView({
   const { jobs, jobEvents, settings, updateJobStatus, showToast } = useLedger();
   const [query, setQuery] = useState("");
   const [statusTab, setStatusTab] = useState<WarrantyFilterTab>("all");
+  const [photoModalJob, setPhotoModalJob] = useState<RepairJob | null>(null);
 
   const registerSummary = useMemo(
     () => buildWarrantyRegister(jobs, jobEvents),
@@ -447,6 +451,32 @@ export function WarrantyCheckerView({
                           {job.device_color_mark || "উল্লেখ নেই"}
                         </div>
                       </div>
+                      {(() => {
+                        const safePhoto = sanitizePhotoUrl(job.photo_url);
+                        if (!safePhoto) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoModalJob(job)}
+                            className="w-full flex items-center gap-2 rounded-[4px] border border-[#99f6e4] bg-[#f0fdfa] px-2 py-1.5 text-left hover:bg-[#ccfbf1] cursor-pointer transition-colors"
+                          >
+                            <img
+                              src={safePhoto}
+                              alt={`${job.id} ড্যামেজ প্রুফ`}
+                              className="h-9 w-9 rounded-[3px] border border-[#d1d5db] object-cover bg-white shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-bold text-[#0f766e] flex items-center gap-1">
+                                <Camera className="w-3 h-3 shrink-0" />
+                                <span>ড্যামেজ প্রুফ ছবি সংযুক্ত</span>
+                              </div>
+                              <div className="text-[10px] text-[#4b5563]">
+                                ক্লিক করে বড় করে দেখুন
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })()}
                       <div>
                         <span className="text-[10px] font-semibold text-[#4b5563]">
                           শর্তাবলি:
@@ -551,6 +581,11 @@ export function WarrantyCheckerView({
           })}
         </div>
       )}
+
+      <PhotoEvidenceModal
+        job={photoModalJob}
+        onClose={() => setPhotoModalJob(null)}
+      />
     </div>
   );
 }

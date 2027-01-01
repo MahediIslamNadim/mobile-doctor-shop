@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   ArrowUpDown,
   Calendar,
+  Camera,
   CheckCircle2,
   Download,
   Edit3,
@@ -31,6 +32,8 @@ import {
   RepairJob,
 } from "@/lib/types";
 import { evaluateWarranty } from "@/lib/warranty";
+import { sanitizePhotoUrl } from "@/lib/photoEvidence";
+import { PhotoEvidenceModal } from "./PhotoEvidenceModal";
 import { CustomerTypeBadge, WarrantyBadge } from "./StatusBadge";
 
 interface RepairRegisterViewProps {
@@ -52,6 +55,7 @@ export function RepairRegisterView({
     useLedger();
 
   const [query, setQuery] = useState("");
+  const [photoModalJob, setPhotoModalJob] = useState<RepairJob | null>(null);
   const [statusFilter, setStatusFilter] = useState<JobStatus | "ALL">(
     initialStatusFilter
   );
@@ -388,6 +392,17 @@ export function RepairRegisterView({
                             মার্ক: {job.device_color_mark}
                           </div>
                         )}
+                        {sanitizePhotoUrl(job.photo_url) && (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoModalJob(job)}
+                            className="mt-1 inline-flex items-center gap-1 rounded-[4px] border border-[#99f6e4] bg-[#f0fdfa] px-1.5 py-0.5 text-[10px] font-semibold text-[#0f766e] hover:bg-[#ccfbf1] cursor-pointer"
+                            title="ড্যামেজ প্রুফ ছবি দেখুন"
+                          >
+                            <Camera className="w-3 h-3" />
+                            <span>প্রুফ ছবি</span>
+                          </button>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <select
@@ -587,6 +602,16 @@ export function RepairRegisterView({
                   <div className="num text-[10px] text-[#4b5563] mt-0.5">
                     IMEI: {job.imei || "নেই (Seal Verified)"}
                   </div>
+                  {sanitizePhotoUrl(job.photo_url) && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoModalJob(job)}
+                      className="mt-1.5 inline-flex items-center gap-1 rounded-[4px] border border-[#99f6e4] bg-[#f0fdfa] px-2 py-0.5 text-[11px] font-semibold text-[#0f766e] hover:bg-[#ccfbf1] cursor-pointer"
+                    >
+                      <Camera className="w-3 h-3" />
+                      <span>ড্যামেজ প্রুফ ছবি দেখুন</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -655,6 +680,11 @@ export function RepairRegisterView({
           })
         )}
       </section>
+
+      <PhotoEvidenceModal
+        job={photoModalJob}
+        onClose={() => setPhotoModalJob(null)}
+      />
     </div>
   );
 }
