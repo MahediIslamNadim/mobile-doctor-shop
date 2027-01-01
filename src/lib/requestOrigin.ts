@@ -5,6 +5,7 @@
 
 export const MAX_LEDGER_BODY_BYTES = 15 * 1024 * 1024; // 15 MB
 export const MAX_UPLOAD_BODY_BYTES = 11 * 1024 * 1024; // 11 MB (10 MB image + multipart overhead)
+export const MAX_AUTH_BODY_BYTES = 8 * 1024; // 8 KB (auth JSON payloads)
 
 export type OriginCheckResult =
   | { ok: true }
@@ -74,6 +75,16 @@ export function verifySameOrigin(headers: Headers): OriginCheckResult {
   return { ok: true };
 }
 
+function formatByteLimit(maxBytes: number): string {
+  if (maxBytes >= 1024 * 1024) {
+    return `${Math.round(maxBytes / (1024 * 1024))} MB`;
+  }
+  if (maxBytes >= 1024) {
+    return `${Math.round(maxBytes / 1024)} KB`;
+  }
+  return `${Math.max(0, Math.round(maxBytes))} B`;
+}
+
 /**
  * Rejects requests whose Content-Length header exceeds `maxBytes` before
  * buffering the body into memory.
@@ -91,9 +102,9 @@ export function checkContentLengthLimit(
   if (parsed > maxBytes) {
     return {
       ok: false,
-      reason: `Payload exceeds maximum allowed size (${Math.round(
-        maxBytes / (1024 * 1024)
-      )} MB)`,
+      reason: `Payload exceeds maximum allowed size (${formatByteLimit(
+        maxBytes
+      )})`,
     };
   }
   return { ok: true };

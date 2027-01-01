@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkContentLengthLimit,
+  MAX_AUTH_BODY_BYTES,
   MAX_LEDGER_BODY_BYTES,
   verifySameOrigin,
 } from "../requestOrigin";
@@ -123,6 +124,18 @@ describe("checkContentLengthLimit", () => {
       MAX_LEDGER_BODY_BYTES
     );
     expect(tooBig.ok).toBe(false);
+    if (!tooBig.ok) {
+      expect(tooBig.reason).toContain("15 MB");
+    }
+
+    const authTooBig = checkContentLengthLimit(
+      makeHeaders({ "content-length": String(MAX_AUTH_BODY_BYTES + 1) }),
+      MAX_AUTH_BODY_BYTES
+    );
+    expect(authTooBig.ok).toBe(false);
+    if (!authTooBig.ok) {
+      expect(authTooBig.reason).toContain("8 KB");
+    }
 
     const invalid = checkContentLengthLimit(
       makeHeaders({ "content-length": "not-a-number" }),

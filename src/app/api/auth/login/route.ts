@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/auditLog";
+import {
+  checkContentLengthLimit,
+  MAX_AUTH_BODY_BYTES,
+  verifySameOrigin,
+} from "@/lib/requestOrigin";
 import { extractClientIp, globalLoginRateLimiter } from "@/lib/security";
 import {
   createSessionToken,
@@ -11,6 +16,22 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const originCheck = verifySameOrigin(req.headers);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { ok: false, error: "অননুমোদিত উৎস থেকে রিকোয়েস্ট ব্লক করা হয়েছে।" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const sizeCheck = checkContentLengthLimit(req.headers, MAX_AUTH_BODY_BYTES);
+  if (!sizeCheck.ok) {
+    return NextResponse.json(
+      { ok: false, error: "লগইন রিকোয়েস্টের সাইজ সীমার বাইরে।" },
+      { status: 413, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const ip = extractClientIp(req.headers);
 
   const preCheck = globalLoginRateLimiter.check(ip);

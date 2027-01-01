@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/auditLog";
-import { verifySameOrigin } from "@/lib/requestOrigin";
+import {
+  checkContentLengthLimit,
+  MAX_AUTH_BODY_BYTES,
+  verifySameOrigin,
+} from "@/lib/requestOrigin";
 import {
   extractClientIp,
   globalPasswordChangeRateLimiter,
@@ -31,6 +35,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { ok: false, error: "Unauthorized" },
       { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const sizeCheck = checkContentLengthLimit(req.headers, MAX_AUTH_BODY_BYTES);
+  if (!sizeCheck.ok) {
+    return NextResponse.json(
+      { ok: false, error: "পাসওয়ার্ড পরিবর্তন রিকোয়েস্টের সাইজ সীমার বাইরে।" },
+      { status: 413, headers: { "Cache-Control": "no-store" } }
     );
   }
 
