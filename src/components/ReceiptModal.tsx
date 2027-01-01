@@ -169,12 +169,12 @@ export function ReceiptModal({ job, onClose }: ReceiptModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 sm:p-6 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 p-3 sm:p-6 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block print:overflow-visible"
       role="dialog"
       aria-modal="true"
       aria-labelledby="receipt-modal-title"
     >
-      <div className="w-full max-w-xl bg-white border border-[#d1d5db] rounded-[6px] my-auto overflow-hidden print:border-0 print:rounded-none print:max-w-none print:w-auto">
+      <div className="w-full max-w-xl bg-white border border-[#d1d5db] rounded-[6px] my-auto overflow-hidden print:border-0 print:rounded-none print:max-w-none print:w-auto print:overflow-visible">
         {/* Modal Toolbar (hidden during print) */}
         <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-3 space-y-2.5 no-print">
           <div className="flex items-center justify-between gap-2">
@@ -328,11 +328,12 @@ export function ReceiptModal({ job, onClose }: ReceiptModalProps) {
 
         {/* Printable Preview Stage */}
         <div className="p-5 bg-[#f3f4f6] flex justify-center print:bg-white print:p-0 print:block">
+          <div id="thermal-print-area" data-paper={paperWidth} className="print:block">
           {printMode === "sticker" ? (
             /* Compact Thermal QR / Seal Sticker Label (for inside phone or packet) */
             <div
               id="thermal-sticker-preview"
-              className={`${widthClass} bg-white border border-dashed border-[#111827] p-2.5 text-[#111827] font-mono text-[10px] leading-snug print:border-dashed`}
+              className={`${widthClass} bg-white border border-dashed border-[#111827] p-2.5 text-[#111827] font-mono text-[10px] leading-snug print:w-full print:border-dashed`}
             >
               <div className="flex items-center justify-between border-b border-[#111827] pb-1 mb-1.5">
                 <span className="font-bold uppercase truncate">
@@ -385,7 +386,7 @@ export function ReceiptModal({ job, onClose }: ReceiptModalProps) {
             /* 58mm / 80mm Customer Drop-Off / Intake Claim Token Slip */
             <div
               id="thermal-intake-preview"
-              className={`${widthClass} bg-white border border-[#d1d5db] p-3.5 text-[#111827] text-[11px] leading-snug print:border-0 print:p-1`}
+              className={`${widthClass} bg-white border border-[#d1d5db] p-3.5 text-[#111827] text-[11px] leading-snug print:w-full print:border-0 print:p-1`}
             >
               <div className="text-center border-b border-dashed border-[#9ca3af] pb-2 mb-2">
                 <div className="text-sm font-bold">{settings.shop_name}</div>
@@ -499,7 +500,7 @@ export function ReceiptModal({ job, onClose }: ReceiptModalProps) {
             /* Full 58mm / 80mm Customer Thermal Receipt */
             <div
               id="thermal-receipt-preview"
-              className={`${widthClass} bg-white border border-[#d1d5db] p-3.5 text-[#111827] text-[11px] leading-snug print:border-0 print:p-1`}
+              className={`${widthClass} bg-white border border-[#d1d5db] p-3.5 text-[#111827] text-[11px] leading-snug print:w-full print:border-0 print:p-1`}
             >
               <div className="text-center border-b border-dashed border-[#9ca3af] pb-2 mb-2">
                 <div className="text-sm font-bold">{settings.shop_name}</div>
@@ -599,6 +600,7 @@ export function ReceiptModal({ job, onClose }: ReceiptModalProps) {
               </div>
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>
