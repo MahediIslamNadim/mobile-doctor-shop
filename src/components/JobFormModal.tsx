@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { X, AlertTriangle, Clock, History, Package, ShieldAlert, Tag } from "lucide-react";
 import { JobInput, useLedger } from "@/context/LedgerContext";
+import { compressImageForUpload } from "@/lib/imageCompress";
 import { computeJobFinancials } from "@/lib/calculations";
 import { lookupCustomerHistory } from "@/lib/customerHistory";
 import { computeJobPricingSuggestions } from "@/lib/jobPricingSuggester";
@@ -48,26 +49,41 @@ export function JobFormModal({
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
     setPhotoError(null);
     setUploadingPhoto(true);
     try {
+      const fileToUpload = await compressImageForUpload(rawFile);
       const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads", { method: "POST", body: fd });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        url?: string;
-        error?: string;
-      };
+      fd.append("file", fileToUpload, fileToUpload.name || "phone-photo.jpg");
+      const res = await fetch("/api/uploads", {
+        method: "POST",
+        body: fd,
+        credentials: "same-origin",
+      });
+      const text = await res.text();
+      let data: { ok?: boolean; url?: string; error?: string } = {};
+      try {
+        data = JSON.parse(text) as { ok?: boolean; url?: string; error?: string };
+      } catch {
+        data = {};
+      }
       if (!res.ok || !data.url) {
-        setPhotoError(data.error || "ছবি আপলোড ব্যর্থ হয়েছে");
+        if (res.status === 413) {
+          setPhotoError("ছবির সাইজ বেশি বড় (HTTP 413)। ছোট ছবি নির্বাচন করুন।");
+        } else if (res.status === 401) {
+          setPhotoError("লগইন সেশন শেষ হয়েছে (HTTP 401)। পেজ রিলোড করে আবার লগইন করুন।");
+        } else {
+          setPhotoError(
+            data.error || `ছবি আপলোড ব্যর্থ হয়েছে (HTTP ${res.status})`
+          );
+        }
       } else {
         setPhotoUrl(data.url);
       }
     } catch {
-      setPhotoError("ছবি আপলোড করতে সমস্যা হয়েছে");
+      setPhotoError("নেটওয়ার্ক বা সার্ভার সমস্যার কারণে ছবি আপলোড করা যায়নি।");
     } finally {
       setUploadingPhoto(false);
       e.target.value = "";
@@ -591,10 +607,10 @@ export function JobFormModal({
                     onChange={(e) => setPhotoUrl(e.target.value)}
                   />
                   <label className="ledger-btn-secondary px-2.5 py-1.5 text-xs cursor-pointer shrink-0">
-                    {uploadingPhoto ? "..." : "আপলোড"}
+                    {uploadingPhoto ? "আপলোড..." : "আপলোড"}
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/*"
                       className="hidden"
                       onChange={handlePhotoUpload}
                       disabled={uploadingPhoto}
@@ -605,6 +621,36 @@ export function JobFormModal({
                   <p className="text-[11px] text-[#b91c1c] mt-1">
                     {photoError}
                   </p>
+                )}
+                {photoUrl && (
+                  <div className="mt-1.5 flex items-center gap-2 rounded-[4px] border border-[#d1d5db] bg-[#f9fafb] p-1.5">
+                    <a
+                      href={photoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0"
+                      title="পূর্ণ ছবি দেখুন"
+                    >
+                      <img
+                        src={photoUrl}
+                        alt="ড্যামেজ প্রুফ প্রিভিউ"
+                        className="h-10 w-10 rounded-[3px] border border-[#d1d5db] object-cover bg-white"
+                      />
+                    </a>
+                    <span className="text-[11px] text-[#0f766e] font-medium truncate flex-1">
+                      ছবি যুক্ত হয়েছে
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhotoUrl("");
+                        setPhotoError(null);
+                      }}
+                      className="text-[11px] text-[#b91c1c] hover:underline px-1 shrink-0"
+                    >
+                      মুছুন
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

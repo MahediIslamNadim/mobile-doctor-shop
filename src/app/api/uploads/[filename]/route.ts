@@ -5,6 +5,9 @@ import { isRequestAuthenticated } from "@/lib/serverAuth";
 import { getUploadsDir } from "@/lib/serverStore";
 import { resolveSafeUploadPath } from "@/lib/uploadSecurity";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 const EXT_TO_MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -17,17 +20,26 @@ export async function GET(
   context: { params: Promise<{ filename: string }> }
 ) {
   if (!isRequestAuthenticated(req)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const { filename } = await context.params;
   const fullPath = resolveSafeUploadPath(getUploadsDir(), filename);
   if (!fullPath) {
-    return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid filename" },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   if (!fs.existsSync(fullPath)) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Not found" },
+      { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const ext = path.extname(filename).toLowerCase();

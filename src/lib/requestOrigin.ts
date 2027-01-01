@@ -4,7 +4,7 @@
  */
 
 export const MAX_LEDGER_BODY_BYTES = 15 * 1024 * 1024; // 15 MB
-export const MAX_UPLOAD_BODY_BYTES = 6 * 1024 * 1024; // 6 MB (5 MB image + multipart overhead)
+export const MAX_UPLOAD_BODY_BYTES = 11 * 1024 * 1024; // 11 MB (10 MB image + multipart overhead)
 
 export type OriginCheckResult =
   | { ok: true }
