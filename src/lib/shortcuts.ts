@@ -10,7 +10,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   {
     keys: "Ctrl + K / /",
     label: "কুইক সার্চ",
-    description: "যেকোনো জব ID, Seal, ফোন, মডেল বা পার্টস খুঁজুন",
+    description: "যেকোনো জব ID, Seal, ফোন, মডেল, ফিজিক্যাল মার্ক বা পার্টস খুঁজুন (↑/↓ ও Enter সাপোর্ট)",
   },
   {
     keys: "N / Alt + N",
@@ -105,6 +105,42 @@ export function resolveShortcutAction(
   return null;
 }
 
+const BENGALI_DIGIT_OFFSET = 0x09e6; // '০'
+
+/**
+ * Normalizes Bengali numerals (০-৯) to ASCII digits (0-9) and lowercases text
+ * so counter staff typing in Avro/Bengali keyboard mode still match phone numbers, Job IDs, and IMEIs.
+ */
+export function normalizeSearchQuery(raw: string): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  let out = "";
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code >= BENGALI_DIGIT_OFFSET && code <= BENGALI_DIGIT_OFFSET + 9) {
+      out += String(code - BENGALI_DIGIT_OFFSET);
+    } else {
+      out += trimmed[i];
+    }
+  }
+  return out.toLowerCase();
+}
+
+/**
+ * Wraps keyboard selection index cleanly within [0, totalCount - 1] for Quick Search arrow-key navigation.
+ */
+export function clampSearchIndex(
+  currentIndex: number,
+  delta: number,
+  totalCount: number
+): number {
+  if (totalCount <= 0) return -1;
+  if (currentIndex < 0 || currentIndex >= totalCount) {
+    return delta >= 0 ? 0 : totalCount - 1;
+  }
+  return (currentIndex + delta + totalCount) % totalCount;
+}
+
 export interface QuickSearchResults {
   jobs: RepairJob[];
   parts: InventoryPart[];
@@ -112,6 +148,7 @@ export interface QuickSearchResults {
 
 /**
  * Instant offline search across repair jobs and inventory parts.
+ * Supports Bengali-digit normalization as well as physical marks and notes.
  */
 export function searchLedgerQuick(
   query: string,
@@ -119,7 +156,7 @@ export function searchLedgerQuick(
   parts: InventoryPart[],
   limitPerGroup = 8
 ): QuickSearchResults {
-  const q = (query || "").trim().toLowerCase();
+  const q = normalizeSearchQuery(query);
   if (!q) {
     return {
       jobs: jobs.slice(0, limitPerGroup),
@@ -129,13 +166,15 @@ export function searchLedgerQuick(
 
   const scoredJobs = jobs
     .map((job) => {
-      const id = (job.id || "").toLowerCase();
-      const seal = (job.seal_code || "").toLowerCase();
-      const phone = (job.customer_phone || "").toLowerCase();
-      const name = (job.customer_name || "").toLowerCase();
-      const model = (job.device_model || "").toLowerCase();
-      const problem = (job.problem || "").toLowerCase();
-      const imei = (job.imei || "").toLowerCase();
+      const id = normalizeSearchQuery(job.id || "");
+      const seal = normalizeSearchQuery(job.seal_code || "");
+      const phone = normalizeSearchQuery(job.customer_phone || "");
+      const name = normalizeSearchQuery(job.customer_name || "");
+      const model = normalizeSearchQuery(job.device_model || "");
+      const problem = normalizeSearchQuery(job.problem || "");
+      const imei = normalizeSearchQuery(job.imei || "");
+      const mark = normalizeSearchQuery(job.device_color_mark || "");
+      const notes = normalizeSearchQuery(job.notes || "");
 
       let score = 0;
       if (id === q || seal === q || phone === q) score = 100;
@@ -144,6 +183,8 @@ export function searchLedgerQuick(
       else if (name.includes(q)) score = 60;
       else if (model.includes(q)) score = 50;
       else if (problem.includes(q)) score = 40;
+      else if (mark.includes(q)) score = 35;
+      else if (notes.includes(q)) score = 30;
 
       return { job, score };
     })
@@ -157,9 +198,9 @@ export function searchLedgerQuick(
 
   const scoredParts = parts
     .map((part) => {
-      const id = (part.id || "").toLowerCase();
-      const name = (part.part_name || "").toLowerCase();
-      const compat = (part.model_compatibility || "").toLowerCase();
+      const id = normalizeSearchQuery(part.id || "");
+      const name = normalizeSearchQuery(part.part_name || "");
+      const compat = normalizeSearchQuery(part.model_compatibility || "");
 
       let score = 0;
       if (id === q) score = 100;

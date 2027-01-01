@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { resolveShortcutAction, searchLedgerQuick } from "../shortcuts";
+import {
+  clampSearchIndex,
+  normalizeSearchQuery,
+  resolveShortcutAction,
+  searchLedgerQuick,
+} from "../shortcuts";
 import { InventoryPart, RepairJob } from "../types";
 
 function makeJob(overrides: Partial<RepairJob>): RepairJob {
@@ -14,8 +19,8 @@ function makeJob(overrides: Partial<RepairJob>): RepairJob {
     problem: overrides.problem ?? "Display Change",
     imei: overrides.imei ?? "356789012345678",
     seal_code: overrides.seal_code ?? "SL-1001",
-    device_color_mark: "",
-    photo_url: "",
+    device_color_mark: overrides.device_color_mark ?? "",
+    photo_url: overrides.photo_url ?? "",
     status: "Working",
     service_charge: 3000,
     parts_cost: 1800,
@@ -25,7 +30,7 @@ function makeJob(overrides: Partial<RepairJob>): RepairJob {
     warranty_days: 30,
     warranty_expires_at: null,
     warranty_condition: "",
-    notes: "",
+    notes: overrides.notes ?? "",
   };
 }
 
@@ -63,6 +68,21 @@ describe("resolveShortcutAction", () => {
   });
 });
 
+describe("normalizeSearchQuery & clampSearchIndex", () => {
+  it("converts Bengali numerals to ASCII digits and lowercases text", () => {
+    expect(normalizeSearchQuery("  ০১৮১৯০০০১১১  ")).toBe("01819000111");
+    expect(normalizeSearchQuery("MD-১০১০")).toBe("md-1010");
+  });
+
+  it("wraps keyboard selection indices safely", () => {
+    expect(clampSearchIndex(0, 1, 3)).toBe(1);
+    expect(clampSearchIndex(2, 1, 3)).toBe(0);
+    expect(clampSearchIndex(0, -1, 3)).toBe(2);
+    expect(clampSearchIndex(-1, 1, 3)).toBe(0);
+    expect(clampSearchIndex(0, 1, 0)).toBe(-1);
+  });
+});
+
 describe("searchLedgerQuick", () => {
   const jobs: RepairJob[] = [
     makeJob({
@@ -72,11 +92,13 @@ describe("searchLedgerQuick", () => {
       customer_phone: "01819000111",
       device_model: "Redmi Note 13",
       problem: "Charging IC Repair",
+      device_color_mark: "Back glass cracked corner",
+      notes: "Urgent evening pickup",
     }),
     makeJob({
       id: "MD-1011",
       seal_code: "SEAL-99",
-      customer_name: "Sylhet Mobile Hub",
+      customer_name: "Austagram Mobile Hub",
       customer_phone: "01711223344",
       device_model: "iPhone 13",
       problem: "Display Change",
@@ -96,7 +118,7 @@ describe("searchLedgerQuick", () => {
     },
   ];
 
-  it("matches jobs by ID, seal code, phone, model, and inventory parts", () => {
+  it("matches jobs by ID, seal code, phone, Bengali numerals, model, physical mark, and inventory parts", () => {
     const bySeal = searchLedgerQuick("SEAL-99", jobs, parts);
     expect(bySeal.jobs.map((j) => j.id)).toEqual(["MD-1011"]);
 
@@ -107,5 +129,11 @@ describe("searchLedgerQuick", () => {
     const byPhone = searchLedgerQuick("01819000111", jobs, parts);
     expect(byPhone.jobs).toHaveLength(1);
     expect(byPhone.jobs[0].customer_name).toBe("Rahim Mia");
+
+    const byBengaliPhone = searchLedgerQuick("০১৮১৯০০০১১১", jobs, parts);
+    expect(byBengaliPhone.jobs.map((j) => j.id)).toEqual(["MD-1010"]);
+
+    const byMark = searchLedgerQuick("cracked corner", jobs, parts);
+    expect(byMark.jobs.map((j) => j.id)).toEqual(["MD-1010"]);
   });
 });
