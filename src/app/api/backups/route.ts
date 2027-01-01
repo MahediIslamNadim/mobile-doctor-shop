@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
       const filename = String(body.filename || "");
       const result = deleteServerBackup(filename);
       appendAuditLog({
-        action: "ledger_restore",
+        action: "backup_deleted",
         severity: "warning",
         ip,
         summary: `পুরনো সার্ভার স্ন্যাপশট (${filename}) মুছে ফেলা হয়েছে`,
@@ -144,7 +144,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const result = deleteServerBackup(filename);
     appendAuditLog({
-      action: "ledger_restore",
+      action: "backup_deleted",
       severity: "warning",
       ip,
       summary: `পুরনো সার্ভার স্ন্যাপশট (${filename}) মুছে ফেলা হয়েছে`,

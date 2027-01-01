@@ -14,11 +14,22 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Search,
   ShieldCheck,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import type { AuditLogEntry } from "@/lib/auditLog";
+import {
+  AuditSeverityFilter,
+  buildAuditLogCsv,
+  canDeleteServerSnapshot,
+  filterAuditLogs,
+  getAuditActionLabel,
+  summarizeAuditLogs,
+  summarizeServerSnapshots,
+} from "@/lib/auditReport";
 import type { ServerStorageHealth } from "@/lib/serverBackups";
 import {
   buildInventoryCsv,
@@ -38,18 +49,6 @@ import {
   LedgerBackupPayload,
   ThermalPaperWidth,
 } from "@/lib/types";
-
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-  login_success: "সফল লগইন",
-  login_failed: "ভুল লগইন",
-  login_rate_limited: "লগইন ব্লক (Rate Limit)",
-  password_changed: "পাসওয়ার্ড পরিবর্তন",
-  job_deleted: "জব ডিলিট",
-  transaction_deleted: "লেনদেন ডিলিট",
-  part_deleted: "পার্টস ডিলিট",
-  ledger_restore: "ব্যাকআপ রিস্টোর",
-};
-
 
 function formatBytesClient(bytes: number): string {
   const safe = Math.max(0, Number(bytes) || 0);
@@ -124,6 +123,23 @@ export function SettingsBackupView() {
   // Server Audit Log State
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [serverAuditSeverity, setServerAuditSeverity] =
+    useState<AuditSeverityFilter>("all");
+  const [serverAuditQuery, setServerAuditQuery] = useState("");
+
+  const serverAuditSummary = useMemo(
+    () => summarizeAuditLogs(auditLogs),
+    [auditLogs]
+  );
+
+  const filteredServerAuditLogs = useMemo(
+    () =>
+      filterAuditLogs(auditLogs, {
+        severity: serverAuditSeverity,
+        query: serverAuditQuery,
+      }),
+    [auditLogs, serverAuditSeverity, serverAuditQuery]
+  );
 
   // Ubuntu VPS Server Snapshots & Storage Health State
   const [serverHealth, setServerHealth] = useState<ServerStorageHealth | null>(
@@ -131,6 +147,11 @@ export function SettingsBackupView() {
   );
   const [backupsLoading, setBackupsLoading] = useState(false);
   const [backupActionBusy, setBackupActionBusy] = useState<string | null>(null);
+
+  const snapshotSummary = useMemo(
+    () => summarizeServerSnapshots(serverHealth?.backups ?? []),
+    [serverHealth]
+  );
 
   const fetchServerBackups = useCallback(async () => {
     if (authMode !== "vps-server") return;
@@ -163,7 +184,7 @@ export function SettingsBackupView() {
         showToast(data.error || "স্ন্যাপশট তৈরি করা যায়নি।", "error");
       } else {
         showToast(data.message || "নতুন সার্ভার স্ন্যাপশট তৈরি হয়েছে।");
-        await fetchServerBackups();
+        await Promise.all([fetchServerBackups(), fetchAuditLogs()]);
       }
     } catch {
       showToast("সার্ভারের সাথে সংযোগ করা যায়নি।", "error");
@@ -201,11 +222,52 @@ export function SettingsBackupView() {
     }
   };
 
+  const handleDeleteServerSnapshot = async (filename: string) => {
+    if (
+      !window.confirm(
+        `আপনি কি নিশ্চিতভাবে সার্ভার স্ন্যাপশট "${filename}" স্থায়ীভাবে ডিলিট করতে চান?`
+      )
+    ) {
+      return;
+    }
+    setBackupActionBusy(`delete:${filename}`);
+    try {
+      const res = await fetch(
+        `/api/backups?filename=${encodeURIComponent(filename)}`,
+        { method: "DELETE" }
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        showToast(data.error || "স্ন্যাপশট ডিলিট করা যায়নি।", "error");
+      } else {
+        showToast(data.message || `স্ন্যাপশট ডিলিট হয়েছে: ${filename}`);
+        await Promise.all([fetchServerBackups(), fetchAuditLogs()]);
+      }
+    } catch {
+      showToast("সার্ভারের সাথে সংযোগ করা যায়নি।", "error");
+    } finally {
+      setBackupActionBusy(null);
+    }
+  };
+
+  const handleExportAuditCsv = () => {
+    const csv = buildAuditLogCsv(filteredServerAuditLogs);
+    const filename = `mobile-doctor-audit-log-${todayDateKey()}.csv`;
+    triggerFileDownload(csv, filename, "text/csv;charset=utf-8");
+    showToast(
+      `অডিট লগ CSV ডাউনলোড হয়েছে (${filteredServerAuditLogs.length}টি এন্ট্রি)`
+    );
+  };
+
   const fetchAuditLogs = useCallback(async () => {
     if (authMode !== "vps-server") return;
     setAuditLoading(true);
     try {
-      const res = await fetch("/api/audit?limit=40", { cache: "no-store" });
+      const res = await fetch("/api/audit?limit=100", { cache: "no-store" });
       if (res.ok) {
         const data = (await res.json()) as { logs?: AuditLogEntry[] };
         if (Array.isArray(data.logs)) {
@@ -879,8 +941,15 @@ export function SettingsBackupView() {
                 </div>
                 <div className="p-3 border-r border-[#d1d5db]">
                   <div className="text-[11px] text-[#4b5563]">সার্ভার স্ন্যাপশট</div>
-                  <div className="num font-bold text-[#0f766e] mt-0.5">
-                    {serverHealth.backupCount}টি ({formatBytesClient(serverHealth.totalBackupBytes)})
+                  <div className="num font-bold text-[#0f766e] mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {serverHealth.backupCount}টি ({formatBytesClient(serverHealth.totalBackupBytes)})
+                    </span>
+                    {snapshotSummary.corruptCount > 0 && (
+                      <span className="rounded-[4px] border border-[#fecaca] bg-[#fef2f2] px-1.5 py-0.5 text-[10px] font-semibold text-[#b91c1c]">
+                        {snapshotSummary.corruptCount}টি করাপ্ট
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="p-3">
@@ -903,7 +972,8 @@ export function SettingsBackupView() {
                 <table className="w-full text-xs text-left border-collapse min-w-[680px]">
                   <thead>
                     <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
-                      <th className="px-3 py-2 font-semibold">স্ন্যাপশট ফাইল</th>
+                      <th className="px-3 py-2 font-semibold">স্ন্যাপশট ফাইল ও SHA-256</th>
+                      <th className="px-3 py-2 font-semibold">অবস্থা</th>
                       <th className="px-3 py-2 font-semibold">তারিখ ও সময় (UTC)</th>
                       <th className="px-3 py-2 font-semibold">রেকর্ড (জব / লেনদেন / পার্টস)</th>
                       <th className="px-3 py-2 font-semibold text-right">সাইজ</th>
@@ -911,46 +981,96 @@ export function SettingsBackupView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e5e7eb]">
-                    {serverHealth.backups.slice(0, 15).map((snap) => (
-                      <tr key={snap.filename} className="hover:bg-[#f9fafb]">
-                        <td className="px-3 py-2 font-mono font-semibold text-[#0f766e] whitespace-nowrap">
-                          {snap.filename}
-                        </td>
-                        <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
-                          {snap.updatedAt.replace("T", " ").slice(0, 19)}
-                        </td>
-                        <td className="px-3 py-2 num text-[#111827] whitespace-nowrap">
-                          {snap.jobCount} জব · {snap.transactionCount} লেনদেন · {snap.partCount} পার্টস
-                        </td>
-                        <td className="px-3 py-2 text-right num text-[#4b5563] whitespace-nowrap">
-                          {formatBytesClient(snap.sizeBytes)}
-                        </td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <a
-                              href={`/api/backups?download=${encodeURIComponent(snap.filename)}`}
-                              className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-white px-2 py-1 text-[11px] text-[#111827] hover:bg-[#f3f4f6]"
+                    {serverHealth.backups.slice(0, 15).map((snap) => {
+                      const isValid = snap.isValid !== false;
+                      const deletable = canDeleteServerSnapshot(
+                        snap,
+                        snapshotSummary.validCount
+                      );
+                      const isDeleting =
+                        backupActionBusy === `delete:${snap.filename}`;
+                      return (
+                        <tr key={snap.filename} className="hover:bg-[#f9fafb]">
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <div className="font-mono font-semibold text-[#0f766e]">
+                              {snap.filename}
+                            </div>
+                            {snap.sha256Short && (
+                              <div className="font-mono text-[10px] text-[#6b7280] mt-0.5">
+                                SHA-256: #{snap.sha256Short}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <span
+                              className={`inline-block rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                isValid
+                                  ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]"
+                                  : "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                              }`}
                             >
-                              <Download className="w-3 h-3" />
-                              ডাউনলোড
-                            </a>
-                            <button
-                              type="button"
-                              disabled={backupActionBusy !== null}
-                              onClick={() =>
-                                handleRestoreServerSnapshot(snap.filename)
-                              }
-                              className="inline-flex items-center gap-1 rounded-[4px] border border-[#fde68a] bg-[#fffbeb] px-2 py-1 text-[11px] font-semibold text-[#b45309] hover:bg-[#fef3c7] disabled:opacity-50 cursor-pointer"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              {backupActionBusy === snap.filename
-                                ? "রিস্টোর হচ্ছে..."
-                                : "রিস্টোর"}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              {isValid ? "বৈধ" : "করাপ্ট"}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
+                            {snap.updatedAt.replace("T", " ").slice(0, 19)}
+                          </td>
+                          <td className="px-3 py-2 num text-[#111827] whitespace-nowrap">
+                            {isValid
+                              ? `${snap.jobCount} জব · ${snap.transactionCount} লেনদেন · ${snap.partCount} পার্টস`
+                              : "JSON ফরম্যাট ত্রুটিপূর্ণ"}
+                          </td>
+                          <td className="px-3 py-2 text-right num text-[#4b5563] whitespace-nowrap">
+                            {formatBytesClient(snap.sizeBytes)}
+                          </td>
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <a
+                                href={`/api/backups?download=${encodeURIComponent(snap.filename)}`}
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-white px-2 py-1 text-[11px] text-[#111827] hover:bg-[#f3f4f6]"
+                              >
+                                <Download className="w-3 h-3" />
+                                ডাউনলোড
+                              </a>
+                              <button
+                                type="button"
+                                disabled={backupActionBusy !== null || !isValid}
+                                title={
+                                  isValid
+                                    ? "এই স্ন্যাপশট থেকে রিস্টোর করুন"
+                                    : "করাপ্ট স্ন্যাপশট রিস্টোর করা যাবে না"
+                                }
+                                onClick={() =>
+                                  handleRestoreServerSnapshot(snap.filename)
+                                }
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-[#fde68a] bg-[#fffbeb] px-2 py-1 text-[11px] font-semibold text-[#b45309] hover:bg-[#fef3c7] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                {backupActionBusy === snap.filename
+                                  ? "রিস্টোর হচ্ছে..."
+                                  : "রিস্টোর"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={backupActionBusy !== null || !deletable}
+                                title={
+                                  deletable
+                                    ? "স্ন্যাপশট ডিলিট করুন"
+                                    : "শেষ বৈধ স্ন্যাপশট ডিলিট করা যাবে না"
+                                }
+                                onClick={() =>
+                                  handleDeleteServerSnapshot(snap.filename)
+                                }
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-[#fecaca] bg-[#fef2f2] px-2 py-1 text-[11px] font-semibold text-[#b91c1c] hover:bg-[#fee2e2] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                {isDeleting ? "মুছছে..." : "ডিলিট"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1093,23 +1213,35 @@ export function SettingsBackupView() {
 
       {/* Server-Side Security Audit Log */}
       <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
-        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex items-center justify-between gap-2">
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
             <History className="w-3.5 h-3.5 text-[#0f766e]" />
             সার্ভার সিকিউরিটি অডিট লগ (ডিলিট, রিস্টোর, পাসওয়ার্ড ও লগইন রেকর্ড)
           </h2>
           {authMode === "vps-server" && (
-            <button
-              type="button"
-              onClick={fetchAuditLogs}
-              disabled={auditLoading}
-              className="ledger-btn-secondary py-1 px-2 text-[11px]"
-            >
-              <RefreshCw
-                className={`w-3 h-3 ${auditLoading ? "animate-spin" : ""}`}
-              />
-              রিফ্রেশ
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleExportAuditCsv}
+                disabled={filteredServerAuditLogs.length === 0}
+                className="ledger-btn-secondary py-1 px-2 text-[11px] disabled:opacity-50"
+                id="export-audit-csv-btn"
+              >
+                <Download className="w-3 h-3" />
+                অডিট CSV
+              </button>
+              <button
+                type="button"
+                onClick={fetchAuditLogs}
+                disabled={auditLoading}
+                className="ledger-btn-secondary py-1 px-2 text-[11px]"
+              >
+                <RefreshCw
+                  className={`w-3 h-3 ${auditLoading ? "animate-spin" : ""}`}
+                />
+                রিফ্রেশ
+              </button>
+            </div>
           )}
         </div>
 
@@ -1122,47 +1254,116 @@ export function SettingsBackupView() {
             এখনো কোনো অডিট লগ রেকর্ড হয়নি।
           </div>
         ) : (
-          <div className="overflow-x-auto ledger-scroll">
-            <table className="w-full text-xs text-left border-collapse min-w-[680px]">
-              <thead>
-                <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
-                  <th className="px-3 py-2 font-semibold">সময় (UTC)</th>
-                  <th className="px-3 py-2 font-semibold">অ্যাকশন</th>
-                  <th className="px-3 py-2 font-semibold">বিবরণ</th>
-                  <th className="px-3 py-2 font-semibold">IP</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#e5e7eb]">
-                {auditLogs.map((entry) => {
-                  const badgeStyle =
-                    entry.severity === "critical"
-                      ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
-                      : entry.severity === "warning"
-                      ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
-                      : "border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]";
-                  return (
-                    <tr key={entry.id} className="hover:bg-[#f9fafb]">
-                      <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
-                        {entry.timestamp.replace("T", " ").slice(0, 19)}
-                      </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        <span
-                          className={`inline-block rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold ${badgeStyle}`}
-                        >
-                          {AUDIT_ACTION_LABELS[entry.action] || entry.action}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-[#111827]">
-                        {entry.summary}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
-                        {entry.ip}
-                      </td>
+          <div>
+            {/* Audit Filter & Search Strip */}
+            <div className="px-4 py-2.5 border-b border-[#e5e7eb] bg-white flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setServerAuditSeverity("all")}
+                  className={`px-2 py-0.5 rounded-[4px] border font-semibold cursor-pointer num ${
+                    serverAuditSeverity === "all"
+                      ? "bg-[#0f766e] text-white border-[#0f766e]"
+                      : "bg-[#f9fafb] text-[#374151] border-[#d1d5db] hover:bg-[#f3f4f6]"
+                  }`}
+                >
+                  সব ({serverAuditSummary.total})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setServerAuditSeverity("critical")}
+                  className={`px-2 py-0.5 rounded-[4px] border font-semibold cursor-pointer num ${
+                    serverAuditSeverity === "critical"
+                      ? "bg-[#b91c1c] text-white border-[#b91c1c]"
+                      : "bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]"
+                  }`}
+                >
+                  জরুরি ({serverAuditSummary.criticalCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setServerAuditSeverity("warning")}
+                  className={`px-2 py-0.5 rounded-[4px] border font-semibold cursor-pointer num ${
+                    serverAuditSeverity === "warning"
+                      ? "bg-[#b45309] text-white border-[#b45309]"
+                      : "bg-[#fffbeb] text-[#b45309] border-[#fde68a]"
+                  }`}
+                >
+                  সতর্কতা ({serverAuditSummary.warningCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setServerAuditSeverity("info")}
+                  className={`px-2 py-0.5 rounded-[4px] border font-semibold cursor-pointer num ${
+                    serverAuditSeverity === "info"
+                      ? "bg-[#374151] text-white border-[#374151]"
+                      : "bg-[#f3f4f6] text-[#4b5563] border-[#d1d5db]"
+                  }`}
+                >
+                  তথ্য ({serverAuditSummary.infoCount})
+                </button>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-[#6b7280] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={serverAuditQuery}
+                  onChange={(e) => setServerAuditQuery(e.target.value)}
+                  placeholder="অ্যাকশন, বিবরণ বা IP খুঁজুন..."
+                  className="ledger-input pl-8 py-1 text-[11px]"
+                  id="server-audit-search-input"
+                />
+              </div>
+            </div>
+
+            {filteredServerAuditLogs.length === 0 ? (
+              <div className="p-4 text-xs text-[#4b5563]">
+                এই ফিল্টার বা সার্চে কোনো অডিট লগ পাওয়া যায়নি।
+              </div>
+            ) : (
+              <div className="overflow-x-auto ledger-scroll">
+                <table className="w-full text-xs text-left border-collapse min-w-[680px]">
+                  <thead>
+                    <tr className="border-b border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]">
+                      <th className="px-3 py-2 font-semibold">সময় (UTC)</th>
+                      <th className="px-3 py-2 font-semibold">অ্যাকশন</th>
+                      <th className="px-3 py-2 font-semibold">বিবরণ</th>
+                      <th className="px-3 py-2 font-semibold">IP</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#e5e7eb]">
+                    {filteredServerAuditLogs.map((entry) => {
+                      const badgeStyle =
+                        entry.severity === "critical"
+                          ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                          : entry.severity === "warning"
+                          ? "border-[#fde68a] bg-[#fffbeb] text-[#b45309]"
+                          : "border-[#d1d5db] bg-[#f9fafb] text-[#4b5563]";
+                      return (
+                        <tr key={entry.id} className="hover:bg-[#f9fafb]">
+                          <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
+                            {entry.timestamp.replace("T", " ").slice(0, 19)}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <span
+                              className={`inline-block rounded-[4px] border px-1.5 py-0.5 text-[10px] font-semibold ${badgeStyle}`}
+                            >
+                              {getAuditActionLabel(entry.action)}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-[#111827]">
+                            {entry.summary}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-[11px] text-[#4b5563] whitespace-nowrap">
+                            {entry.ip}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </section>

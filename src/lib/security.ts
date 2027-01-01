@@ -269,7 +269,10 @@ export type AuditActionType =
   | "job_deleted"
   | "transaction_deleted"
   | "part_deleted"
-  | "ledger_restore";
+  | "ledger_restore"
+  | "backup_created"
+  | "backup_restored"
+  | "backup_deleted";
 
 export type AuditSeverity = "info" | "warning" | "critical";
 
