@@ -16,6 +16,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   backup_restored: "স্ন্যাপশট রিস্টোর",
   backup_deleted: "স্ন্যাপশট ডিলিট",
   sessions_revoked: "সব ডিভাইস লগআউট",
+  uploads_pruned: "অরফান ছবি ক্লিনআপ",
 };
 
 const SEVERITY_LABELS: Record<string, string> = {

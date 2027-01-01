@@ -305,7 +305,8 @@ export type AuditActionType =
   | "backup_created"
   | "backup_restored"
   | "backup_deleted"
-  | "sessions_revoked";
+  | "sessions_revoked"
+  | "uploads_pruned";
 
 export type AuditSeverity = "info" | "warning" | "critical";
 

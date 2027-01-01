@@ -54,6 +54,7 @@ import { QuoteEstimatorModal } from "./QuoteEstimatorModal";
 import { ReceiptModal } from "./ReceiptModal";
 import { RepairRegisterView } from "./RepairRegisterView";
 import { SettingsBackupView } from "./SettingsBackupView";
+import { UploadsStoragePanel } from "./UploadsStoragePanel";
 import { WarrantyCheckerView } from "./WarrantyCheckerView";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -590,7 +591,12 @@ export function MobileDoctorApp() {
 
         {activeTab === "budget" && <BudgetFundView />}
 
-        {activeTab === "settings" && <SettingsBackupView />}
+        {activeTab === "settings" && (
+          <div className="space-y-4">
+            <SettingsBackupView />
+            <UploadsStoragePanel />
+          </div>
+        )}
       </main>
 
       {/* Minimal Ledger Footer */}

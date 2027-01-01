@@ -2,13 +2,23 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
+import { appendAuditLog } from "@/lib/auditLog";
 import {
   checkContentLengthLimit,
   MAX_UPLOAD_BODY_BYTES,
   verifySameOrigin,
 } from "@/lib/requestOrigin";
+import { extractClientIp } from "@/lib/security";
 import { isRequestAuthenticated } from "@/lib/serverAuth";
-import { getUploadsDir, writeBufferAtomically } from "@/lib/serverStore";
+import {
+  getUploadsDir,
+  readServerStore,
+  writeBufferAtomically,
+} from "@/lib/serverStore";
+import {
+  inspectUploadsStorage,
+  pruneOrphanUploads,
+} from "@/lib/serverUploads";
 import { detectImageFormatFromBytes } from "@/lib/uploadSecurity";
 
 export const runtime = "nodejs";
@@ -39,6 +49,30 @@ function isUploadedBlob(value: unknown): value is UploadedBlobLike {
     "size" in value &&
     typeof (value as UploadedBlobLike).size === "number"
   );
+}
+
+export async function GET(req: NextRequest) {
+  if (!isRequestAuthenticated(req)) {
+    return NextResponse.json(
+      { error: "লগইন সেশন পাওয়া যায়নি। পেজ রিলোড করে আবার লগইন করুন।" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  try {
+    const state = readServerStore();
+    const report = inspectUploadsStorage(state.jobs);
+    return NextResponse.json(
+      { ok: true, report },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (err) {
+    console.error("[GET /api/uploads] Inspection failed:", err);
+    return NextResponse.json(
+      { error: "আপলোড স্টোরেজ রিপোর্ট পড়া যায়নি।" },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -111,6 +145,62 @@ export async function POST(req: NextRequest) {
     console.error("[POST /api/uploads] Upload failed:", err);
     return NextResponse.json(
       { error: "সার্ভারে ছবি সংরক্ষণ করতে সমস্যা হয়েছে।" },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const originCheck = verifySameOrigin(req.headers);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { error: "অননুমোদিত উৎস থেকে রিকোয়েস্ট ব্লক করা হয়েছে।" },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (!isRequestAuthenticated(req)) {
+    return NextResponse.json(
+      { error: "লগইন সেশন পাওয়া যায়নি। পেজ রিলোড করে আবার লগইন করুন।" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  try {
+    const state = readServerStore();
+    const result = pruneOrphanUploads(state.jobs);
+    const report = inspectUploadsStorage(state.jobs);
+
+    if (result.deletedFiles.length > 0) {
+      const ip = extractClientIp(req.headers);
+      appendAuditLog({
+        action: "uploads_pruned",
+        severity: "warning",
+        ip,
+        summary: `অব্যবহৃত ${result.deletedFiles.length}টি অরফান ছবি মুছে ${(result.freedBytes / 1024).toFixed(1)} KB স্টোরেজ খালি করা হয়েছে`,
+        details: {
+          deletedCount: result.deletedFiles.length,
+          freedBytes: result.freedBytes,
+          skippedRecentCount: result.skippedRecentCount,
+        },
+      });
+    }
+
+    const message =
+      result.deletedFiles.length > 0
+        ? `${result.deletedFiles.length}টি অরফান ছবি মুছে ফেলা হয়েছে (${(result.freedBytes / 1024).toFixed(1)} KB খালি)।`
+        : result.skippedRecentCount > 0
+        ? `মুছে ফেলার মতো ১ ঘণ্টার পুরনো অরফান ছবি নেই (${result.skippedRecentCount}টি সাম্প্রতিক ছবি সুরক্ষিত আছে)।`
+        : "কোনো অরফান ছবি পাওয়া যায়নি।";
+
+    return NextResponse.json(
+      { ok: true, result, report, message },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (err) {
+    console.error("[DELETE /api/uploads] Prune failed:", err);
+    return NextResponse.json(
+      { error: "অরফান ছবি ক্লিনআপ করা যায়নি।" },
       { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
