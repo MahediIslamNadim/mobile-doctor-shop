@@ -244,4 +244,11 @@ input[type="range"].ledger-slider::-moz-range-thumb {
     font-size: 11px !important;
     line-height: 1.4 !important;
   }
+
+  .print-portal-root,
+  .print-portal-root .overflow-y-auto,
+  .print-portal-root .overflow-x-auto {
+    overflow: visible !important;
+    max-height: none !important;
+  }
 }

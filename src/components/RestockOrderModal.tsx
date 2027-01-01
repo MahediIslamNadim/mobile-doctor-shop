@@ -1,5 +1,6 @@
 "use client";
 
+import { PrintPortal } from "./PrintPortal";
 import React, { useMemo, useState } from "react";
 import {
   Check,
@@ -72,8 +73,9 @@ export function RestockOrderModal({ open, onClose }: RestockOrderModalProps) {
   };
 
   return (
+    <PrintPortal>
     <div
-      className="fixed inset-0 z-50 bg-black/45 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:static print:bg-white print:p-0"
+      className="fixed inset-0 z-50 bg-black/45 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block print:overflow-visible"
       role="dialog"
       aria-modal="true"
       aria-label="পার্টস রিস্টক অর্ডার লিস্ট"
@@ -323,5 +325,6 @@ export function RestockOrderModal({ open, onClose }: RestockOrderModalProps) {
         </div>
       </div>
     </div>
+    </PrintPortal>
   );
 }

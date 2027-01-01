@@ -1,5 +1,6 @@
 "use client";
 
+import { PrintPortal } from "./PrintPortal";
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -73,13 +74,14 @@ export function DueAgingModal({
   if (!open) return null;
 
   return (
+    <PrintPortal>
     <div
-      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-2 sm:p-4 print:static print:inset-auto print:bg-white print:p-0 print:block print:overflow-visible"
       role="dialog"
       aria-modal="true"
       aria-labelledby="due-aging-modal-title"
     >
-      <div className="bg-white border border-[#d1d5db] rounded-[6px] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-white border border-[#d1d5db] rounded-[6px] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden print:max-h-none print:max-w-none print:border-0 print:rounded-none print:overflow-visible">
         {/* Modal Header */}
         <div className="px-4 py-3 border-b border-[#d1d5db] bg-[#f9fafb] flex items-center justify-between gap-2 no-print">
           <div className="flex items-center gap-2">
@@ -326,5 +328,6 @@ export function DueAgingModal({
         </div>
       </div>
     </div>
+    </PrintPortal>
   );
 }

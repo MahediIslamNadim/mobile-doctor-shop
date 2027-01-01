@@ -1,5 +1,6 @@
 "use client";
 
+import { PrintPortal } from "./PrintPortal";
 import React, { useMemo, useState } from "react";
 import {
   Check,
@@ -85,8 +86,9 @@ export function ServiceRateCardModal({
   };
 
   return (
+    <PrintPortal>
     <div
-      className="fixed inset-0 z-50 bg-black/45 flex items-start justify-center p-2 sm:p-5 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block"
+      className="fixed inset-0 z-50 bg-black/45 flex items-start justify-center p-2 sm:p-5 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block print:overflow-visible"
       role="dialog"
       aria-modal="true"
       aria-labelledby="rate-card-modal-title"
@@ -341,5 +343,6 @@ export function ServiceRateCardModal({
         </div>
       </div>
     </div>
+    </PrintPortal>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { PrintPortal } from "./PrintPortal";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -125,8 +126,9 @@ export function B2BSettlementModal({
   };
 
   return (
+    <PrintPortal>
     <div
-      className="fixed inset-0 z-50 bg-black/45 flex items-start justify-center p-2 sm:p-5 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block"
+      className="fixed inset-0 z-50 bg-black/45 flex items-start justify-center p-2 sm:p-5 overflow-y-auto print:static print:inset-auto print:bg-white print:p-0 print:block print:overflow-visible"
       role="dialog"
       aria-modal="true"
       aria-labelledby="b2b-settlement-modal-title"
@@ -480,5 +482,6 @@ export function B2BSettlementModal({
         </div>
       </div>
     </div>
+    </PrintPortal>
   );
 }
