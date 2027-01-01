@@ -1,3 +1,4 @@
+import { normalizeSearchText } from "./textNormalize";
 import { JobEvent, RepairJob } from "./types";
 
 export type WarrantyState =
@@ -166,7 +167,7 @@ export function filterWarrantyRegister(
   query: string,
   filter: WarrantyFilterTab = "all"
 ): WarrantyRegisterItem[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeSearchText(query);
 
   return items.filter((item) => {
     if (filter === "active") {
@@ -185,7 +186,7 @@ export function filterWarrantyRegister(
 
     if (!q) return true;
 
-    const hay = [
+    const hay = normalizeSearchText([
       item.sealCode,
       item.job.id,
       item.job.customer_name,
@@ -194,8 +195,7 @@ export function filterWarrantyRegister(
       item.job.imei || "",
       item.job.problem || "",
     ]
-      .join(" ")
-      .toLowerCase();
+      .join(" "));
 
     return hay.includes(q);
   });

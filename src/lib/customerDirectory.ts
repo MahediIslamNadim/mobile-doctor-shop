@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { normalizeBdPhoneForWa } from "./dueAging";
 import { toShopDateKey } from "./format";
 import { CustomerType, RepairJob, ShopSettings } from "./types";
@@ -42,7 +43,7 @@ export function computeCustomerDirectory(
   const map = new Map<string, CustomerDirectoryEntry>();
 
   for (const job of jobs) {
-    const digits = (job.customer_phone || "").replace(/\D+/g, "");
+    const digits = extractAsciiDigits(job.customer_phone);
     const key =
       digits.length >= 6
         ? `phone:${digits.slice(-10)}`

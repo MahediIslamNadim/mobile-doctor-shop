@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 export const SHOP_TIMEZONE = "Asia/Dhaka";
 
 /**
@@ -101,7 +102,7 @@ export function diffCalendarDays(fromDateKey: string, toDateKey: string): number
  * Returns e.g. "01711225566" (11 digits) when valid BD mobile format.
  */
 export function normalizePhoneDigits(raw: string): string {
-  const digits = raw.replace(/\D/g, "");
+  const digits = extractAsciiDigits(raw);
   if (digits.startsWith("8801") && digits.length === 13) {
     return digits.slice(2);
   }
@@ -123,6 +124,6 @@ export function toWhatsAppNumber(raw: string): string {
 }
 
 export function getLastFourDigits(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
+  const digits = extractAsciiDigits(phone);
   return digits.slice(-4);
 }

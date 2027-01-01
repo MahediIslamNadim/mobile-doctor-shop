@@ -1,3 +1,4 @@
+import { normalizeSearchText } from "./textNormalize";
 import { ActiveTab, InventoryPart, RepairJob } from "./types";
 
 export interface ShortcutDefinition {
@@ -105,25 +106,12 @@ export function resolveShortcutAction(
   return null;
 }
 
-const BENGALI_DIGIT_OFFSET = 0x09e6; // '০'
-
 /**
  * Normalizes Bengali numerals (০-৯) to ASCII digits (0-9) and lowercases text
  * so counter staff typing in Avro/Bengali keyboard mode still match phone numbers, Job IDs, and IMEIs.
  */
 export function normalizeSearchQuery(raw: string): string {
-  const trimmed = (raw || "").trim();
-  if (!trimmed) return "";
-  let out = "";
-  for (let i = 0; i < trimmed.length; i++) {
-    const code = trimmed.charCodeAt(i);
-    if (code >= BENGALI_DIGIT_OFFSET && code <= BENGALI_DIGIT_OFFSET + 9) {
-      out += String(code - BENGALI_DIGIT_OFFSET);
-    } else {
-      out += trimmed[i];
-    }
-  }
-  return out.toLowerCase();
+  return normalizeSearchText(raw);
 }
 
 /**

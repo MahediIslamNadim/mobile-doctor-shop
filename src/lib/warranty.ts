@@ -6,6 +6,7 @@ import {
   toShopDateKey,
   toWhatsAppNumber,
 } from "./format";
+import { extractAsciiDigits, normalizeSearchText } from "./textNormalize";
 import { RepairJob, ShopSettings } from "./types";
 
 export type WarrantyState =
@@ -126,15 +127,15 @@ export interface JobMatchResult {
  * job_id, seal_code, imei, customer_phone (including last 4 digits), customer_name, device_model, problem.
  */
 export function matchJobQuery(job: RepairJob, rawQuery: string): JobMatchResult | null {
-  const q = rawQuery.trim().toLowerCase();
+  const q = normalizeSearchText(rawQuery);
   if (!q) {
     return { job, score: 0, reasons: [] };
   }
 
   const qCompact = q.replace(/[\s\-_]/g, "");
-  const qDigits = rawQuery.replace(/\D/g, "");
+  const qDigits = extractAsciiDigits(rawQuery);
   const phoneDigits = normalizePhoneDigits(job.customer_phone);
-  const rawPhoneDigits = job.customer_phone.replace(/\D/g, "");
+  const rawPhoneDigits = extractAsciiDigits(job.customer_phone);
   const last4 = phoneDigits.slice(-4);
   const idLower = job.id.toLowerCase();
   const idCompact = idLower.replace(/[\s\-_]/g, "");

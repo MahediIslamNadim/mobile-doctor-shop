@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { CustomerType, RepairJob } from "./types";
 
 export interface ActiveWarrantyAlert {
@@ -22,7 +23,7 @@ export interface CustomerHistoryResult {
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function normalizePhoneDigits(phone: string): string {
-  const digits = (phone || "").replace(/\D/g, "");
+  const digits = extractAsciiDigits(phone);
   if (digits.length >= 11 && digits.startsWith("880")) {
     return digits.slice(2);
   }
