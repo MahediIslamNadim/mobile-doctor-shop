@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Eye, EyeOff, Lock, LogIn } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function OwnerGate({ isPreviewLock = false }: { isPreviewLock?: boolean }) {
   const {
@@ -31,16 +32,19 @@ export function OwnerGate({ isPreviewLock = false }: { isPreviewLock?: boolean }
   return (
     <div className="min-h-screen bg-[#f3f4f6] flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
-        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-5 py-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-[4px] bg-[#0f766e] text-white font-mono font-bold text-sm flex items-center justify-center shrink-0">
-            MD
+        <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-5 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-[4px] bg-[#0f766e] text-white font-mono font-bold text-sm flex items-center justify-center shrink-0">
+              MD
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base font-bold text-[#111827] leading-tight truncate">
+                {settings.shop_name}
+              </h1>
+              <p className="text-xs text-[#4b5563] mt-0.5 truncate">{settings.shop_location}</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-base font-bold text-[#111827] leading-tight">
-              {settings.shop_name}
-            </h1>
-            <p className="text-xs text-[#4b5563] mt-0.5">{settings.shop_location}</p>
-          </div>
+          <ThemeToggle id="owner-gate-theme-toggle-btn" />
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">

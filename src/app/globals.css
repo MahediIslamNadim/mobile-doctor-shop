@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --font-sans: var(--font-bengali), var(--font-inter), system-ui, -apple-system, sans-serif;
@@ -197,6 +198,475 @@ input[type="range"].ledger-slider::-moz-range-thumb {
   border-radius: 3px;
 }
 
+/* ==========================================================================
+   Utilitarian Dark Desktop Ledger Theme (Screen Only — Print Always Stays White)
+   ========================================================================== */
+@media screen {
+  html.dark,
+  html.dark body {
+    background-color: #0d1117;
+    color: #f0f6fc;
+    color-scheme: dark;
+  }
+
+  /* Core Ledger Form Controls & Buttons */
+  html.dark .ledger-input,
+  html.dark .ledger-select {
+    background-color: #0d1117;
+    color: #f0f6fc;
+    border-color: #30363d;
+  }
+
+  html.dark .ledger-input::placeholder {
+    color: #6e7681;
+  }
+
+  html.dark .ledger-input:focus,
+  html.dark .ledger-select:focus {
+    border-color: #2dd4bf;
+    box-shadow: 0 0 0 1px #2dd4bf;
+  }
+
+  html.dark select option {
+    background-color: #161b22;
+    color: #f0f6fc;
+  }
+
+  html.dark .ledger-btn-primary {
+    background-color: #0f766e;
+    color: #ffffff;
+    border-color: #14b8a6;
+  }
+
+  html.dark .ledger-btn-primary:hover:not(:disabled) {
+    background-color: #0d9488;
+    border-color: #2dd4bf;
+  }
+
+  html.dark .ledger-btn-secondary {
+    background-color: #21262d;
+    color: #f0f6fc;
+    border-color: #30363d;
+  }
+
+  html.dark .ledger-btn-secondary:hover:not(:disabled) {
+    background-color: #2b313a;
+    border-color: #484f58;
+  }
+
+  html.dark .ledger-btn-danger {
+    background-color: rgba(220, 38, 38, 0.14);
+    color: #f87171;
+    border-color: rgba(248, 113, 113, 0.35);
+  }
+
+  html.dark .ledger-btn-danger:hover:not(:disabled) {
+    background-color: rgba(220, 38, 38, 0.24);
+    border-color: #f87171;
+  }
+
+  /* Slider & Scrollbars */
+  html.dark input[type="range"].ledger-slider {
+    background: #21262d;
+    border-color: #30363d;
+  }
+
+  html.dark input[type="range"].ledger-slider::-webkit-slider-thumb {
+    background: #14b8a6;
+    border-color: #2dd4bf;
+  }
+
+  html.dark input[type="range"].ledger-slider::-moz-range-thumb {
+    background: #14b8a6;
+    border-color: #2dd4bf;
+  }
+
+  html.dark .ledger-scroll::-webkit-scrollbar-track {
+    background: #0d1117;
+  }
+
+  html.dark .ledger-scroll::-webkit-scrollbar-thumb {
+    background: #30363d;
+  }
+
+  html.dark .ledger-scroll::-webkit-scrollbar-thumb:hover {
+    background: #484f58;
+  }
+
+  /* Neutral Surfaces */
+  html.dark .bg-white {
+    background-color: #161b22;
+  }
+
+  html.dark .bg-white\/80 {
+    background-color: rgba(22, 27, 34, 0.88);
+  }
+
+  html.dark .bg-\[\#f9fafb\] {
+    background-color: #1c2128;
+  }
+
+  html.dark .bg-\[\#f9fafb\]\/50 {
+    background-color: rgba(28, 33, 40, 0.6);
+  }
+
+  html.dark .bg-\[\#f3f4f6\] {
+    background-color: #0d1117;
+  }
+
+  html.dark .bg-\[\#f3f4f6\]\/60 {
+    background-color: rgba(13, 17, 23, 0.72);
+  }
+
+  html.dark .bg-\[\#e5e7eb\] {
+    background-color: #262c36;
+  }
+
+  /* Modal Backdrops */
+  html.dark .bg-black\/40,
+  html.dark .bg-black\/45,
+  html.dark .bg-black\/50,
+  html.dark .bg-black\/55 {
+    background-color: rgba(1, 4, 9, 0.72);
+  }
+
+  /* Neutral Text */
+  html.dark .text-\[\#111827\] {
+    color: #f0f6fc;
+  }
+
+  html.dark .text-\[\#374151\] {
+    color: #d1d5db;
+  }
+
+  html.dark .text-\[\#4b5563\] {
+    color: #9ca3af;
+  }
+
+  html.dark .text-\[\#6b7280\] {
+    color: #8b949e;
+  }
+
+  html.dark .text-\[\#9ca3af\] {
+    color: #6e7681;
+  }
+
+  /* Neutral Borders & Dividers */
+  html.dark .border-\[\#d1d5db\] {
+    border-color: #30363d;
+  }
+
+  html.dark .border-\[\#e5e7eb\] {
+    border-color: #21262d;
+  }
+
+  html.dark .border-\[\#f3f4f6\] {
+    border-color: #21262d;
+  }
+
+  html.dark .border-\[\#9ca3af\] {
+    border-color: #484f58;
+  }
+
+  html.dark .border-\[\#6b7280\] {
+    border-color: #484f58;
+  }
+
+  html.dark .border-\[\#4b5563\] {
+    border-color: #484f58;
+  }
+
+  html.dark .border-\[\#374151\] {
+    border-color: #484f58;
+  }
+
+  html.dark .border-\[\#111827\] {
+    border-color: #6e7681;
+  }
+
+  html.dark .divide-\[\#e5e7eb\] > :not(:last-child) {
+    border-color: #21262d;
+  }
+
+  html.dark .divide-\[\#d1d5db\] > :not(:last-child) {
+    border-color: #30363d;
+  }
+
+  html.dark .divide-\[\#f3f4f6\] > :not(:last-child) {
+    border-color: #21262d;
+  }
+
+  /* Semantic Teal Accent */
+  html.dark .text-\[\#0f766e\] {
+    color: #2dd4bf;
+  }
+
+  html.dark .bg-\[\#f0fdfa\] {
+    background-color: rgba(15, 118, 110, 0.18);
+  }
+
+  html.dark .bg-\[\#f0fdfa\]\/60 {
+    background-color: rgba(15, 118, 110, 0.14);
+  }
+
+  html.dark .bg-\[\#ccfbf1\] {
+    background-color: rgba(20, 184, 166, 0.24);
+  }
+
+  html.dark .border-\[\#99f6e4\],
+  html.dark .border-\[\#ccfbf1\] {
+    border-color: rgba(45, 212, 191, 0.35);
+  }
+
+  html.dark .border-\[\#0f766e\] {
+    border-color: #14b8a6;
+  }
+
+  /* Semantic Green (Valid / Income / Paid) */
+  html.dark .text-\[\#15803d\] {
+    color: #4ade80;
+  }
+
+  html.dark .bg-\[\#f0fdf4\],
+  html.dark .bg-\[\#ecfdf5\] {
+    background-color: rgba(22, 163, 74, 0.16);
+  }
+
+  html.dark .bg-\[\#dcfce7\] {
+    background-color: rgba(22, 163, 74, 0.24);
+  }
+
+  html.dark .border-\[\#bbf7d0\],
+  html.dark .border-\[\#dcfce7\],
+  html.dark .border-\[\#86efac\] {
+    border-color: rgba(74, 222, 128, 0.32);
+  }
+
+  html.dark .border-\[\#15803d\] {
+    border-color: #22c55e;
+  }
+
+  /* Semantic Red (Danger / Expense / Expired) */
+  html.dark .text-\[\#b91c1c\],
+  html.dark .text-\[\#991b1b\] {
+    color: #f87171;
+  }
+
+  html.dark .bg-\[\#fef2f2\] {
+    background-color: rgba(220, 38, 38, 0.16);
+  }
+
+  html.dark .bg-\[\#fef2f2\]\/60 {
+    background-color: rgba(220, 38, 38, 0.13);
+  }
+
+  html.dark .bg-\[\#fee2e2\] {
+    background-color: rgba(220, 38, 38, 0.24);
+  }
+
+  html.dark .border-\[\#fecaca\],
+  html.dark .border-\[\#fca5a5\] {
+    border-color: rgba(248, 113, 113, 0.35);
+  }
+
+  html.dark .border-\[\#b91c1c\] {
+    border-color: #ef4444;
+  }
+
+  /* Semantic Amber (Due / Warning) */
+  html.dark .text-\[\#b45309\],
+  html.dark .text-\[\#92400e\] {
+    color: #fbbf24;
+  }
+
+  html.dark .bg-\[\#fffbeb\] {
+    background-color: rgba(217, 119, 6, 0.16);
+  }
+
+  html.dark .bg-\[\#fffbeb\]\/60,
+  html.dark .bg-\[\#fffbeb\]\/70 {
+    background-color: rgba(217, 119, 6, 0.13);
+  }
+
+  html.dark .bg-\[\#fef3c7\] {
+    background-color: rgba(217, 119, 6, 0.24);
+  }
+
+  html.dark .border-\[\#fde68a\] {
+    border-color: rgba(251, 191, 36, 0.35);
+  }
+
+  html.dark .border-\[\#b45309\] {
+    border-color: #f59e0b;
+  }
+
+  /* Semantic Orange (Unclaimed / High Alert) */
+  html.dark .text-\[\#c2410c\] {
+    color: #fb923c;
+  }
+
+  html.dark .bg-\[\#fff7ed\] {
+    background-color: rgba(234, 88, 12, 0.16);
+  }
+
+  html.dark .border-\[\#fed7aa\] {
+    border-color: rgba(251, 146, 60, 0.35);
+  }
+
+  /* Semantic Blue & Purple */
+  html.dark .text-\[\#1d4ed8\] {
+    color: #60a5fa;
+  }
+
+  html.dark .bg-\[\#eff6ff\] {
+    background-color: rgba(37, 99, 235, 0.16);
+  }
+
+  html.dark .border-\[\#bfdbfe\] {
+    border-color: rgba(96, 165, 250, 0.35);
+  }
+
+  html.dark .text-\[\#6d28d9\] {
+    color: #a78bfa;
+  }
+
+  html.dark .bg-\[\#f5f3ff\] {
+    background-color: rgba(124, 58, 237, 0.16);
+  }
+
+  html.dark .border-\[\#ddd6fe\] {
+    border-color: rgba(167, 139, 250, 0.35);
+  }
+
+  /* Hover States */
+  html.dark .hover\:bg-\[\#f9fafb\]:hover {
+    background-color: #21262d;
+  }
+
+  html.dark .hover\:bg-\[\#f3f4f6\]:hover {
+    background-color: #262c36;
+  }
+
+  html.dark .hover\:bg-\[\#e5e7eb\]:hover {
+    background-color: #30363d;
+  }
+
+  html.dark .hover\:text-\[\#111827\]:hover {
+    color: #f0f6fc;
+  }
+
+  html.dark .hover\:text-\[\#0f766e\]:hover {
+    color: #5eead4;
+  }
+
+  html.dark .hover\:text-\[\#b91c1c\]:hover {
+    color: #fca5a5;
+  }
+
+  html.dark .hover\:bg-\[\#dcfce7\]:hover {
+    background-color: rgba(22, 163, 74, 0.28);
+  }
+
+  html.dark .hover\:bg-\[\#f0fdf4\]:hover {
+    background-color: rgba(22, 163, 74, 0.22);
+  }
+
+  html.dark .hover\:bg-\[\#ccfbf1\]:hover {
+    background-color: rgba(20, 184, 166, 0.3);
+  }
+
+  html.dark .hover\:bg-\[\#f0fdfa\]:hover {
+    background-color: rgba(15, 118, 110, 0.24);
+  }
+
+  html.dark .hover\:bg-\[\#fef2f2\]:hover {
+    background-color: rgba(220, 38, 38, 0.22);
+  }
+
+  html.dark .hover\:bg-\[\#fee2e2\]:hover {
+    background-color: rgba(220, 38, 38, 0.3);
+  }
+
+  html.dark .hover\:bg-\[\#fef3c7\]:hover,
+  html.dark .hover\:bg-\[\#fffbeb\]\/60:hover {
+    background-color: rgba(217, 119, 6, 0.26);
+  }
+
+  html.dark .hover\:border-\[\#9ca3af\]:hover,
+  html.dark .hover\:border-\[\#d1d5db\]:hover {
+    border-color: #484f58;
+  }
+
+  html.dark .hover\:border-\[\#0f766e\]:hover,
+  html.dark .hover\:border-\[\#99f6e4\]:hover {
+    border-color: #2dd4bf;
+  }
+
+  html.dark .hover\:border-\[\#fecaca\]:hover {
+    border-color: rgba(248, 113, 113, 0.55);
+  }
+
+  /* Keep Thermal Paper Receipt / Sticker / Token Preview Crisp Black-on-White */
+  html.dark #thermal-print-area,
+  html.dark #thermal-print-area .bg-white {
+    background-color: #ffffff;
+    color: #111827;
+  }
+
+  html.dark #thermal-print-area .bg-\[\#f9fafb\] {
+    background-color: #f9fafb;
+  }
+
+  html.dark #thermal-print-area .bg-\[\#111827\] {
+    background-color: #111827;
+    color: #ffffff;
+  }
+
+  html.dark #thermal-print-area .text-\[\#111827\] {
+    color: #111827;
+  }
+
+  html.dark #thermal-print-area .text-\[\#374151\] {
+    color: #374151;
+  }
+
+  html.dark #thermal-print-area .text-\[\#4b5563\] {
+    color: #4b5563;
+  }
+
+  html.dark #thermal-print-area .text-\[\#6b7280\] {
+    color: #6b7280;
+  }
+
+  html.dark #thermal-print-area .text-\[\#0f766e\] {
+    color: #0f766e;
+  }
+
+  html.dark #thermal-print-area .text-\[\#15803d\] {
+    color: #15803d;
+  }
+
+  html.dark #thermal-print-area .text-\[\#b45309\] {
+    color: #b45309;
+  }
+
+  html.dark #thermal-print-area .text-\[\#b91c1c\] {
+    color: #b91c1c;
+  }
+
+  html.dark #thermal-print-area .border-\[\#d1d5db\] {
+    border-color: #d1d5db;
+  }
+
+  html.dark #thermal-print-area .border-\[\#9ca3af\] {
+    border-color: #9ca3af;
+  }
+
+  html.dark #thermal-print-area .border-\[\#111827\] {
+    border-color: #111827;
+  }
+}
+
 /* Thermal 58mm / 80mm & A4 Print Stylesheet */
 @media print {
   @page {
@@ -205,9 +675,12 @@ input[type="range"].ledger-slider::-moz-range-thumb {
   }
 
   html,
-  body {
+  html.dark,
+  body,
+  html.dark body {
     background: #ffffff !important;
     color: #000000 !important;
+    color-scheme: light !important;
     margin: 0 !important;
     padding: 0 !important;
     height: auto !important;

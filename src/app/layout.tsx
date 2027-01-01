@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, Inter, Noto_Sans_Bengali } from "next/font/google";
 import "./globals.css";
 import { LedgerProvider } from "@/context/LedgerContext";
+import { ThemeProvider } from "@/context/ThemeContext";
 
 const notoSansBengali = Noto_Sans_Bengali({
   subsets: ["bengali", "latin"],
@@ -33,6 +34,8 @@ export const metadata: Metadata = {
   },
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var k="mobile_doctor_theme";var t=localStorage.getItem(k);var d=t==="dark"||((!t||t==="system")&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;if(d){r.classList.add("dark");r.style.colorScheme="dark";}else{r.classList.remove("dark");r.style.colorScheme="light";}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -41,10 +44,16 @@ export default function RootLayout({
   return (
     <html
       lang="bn"
+      suppressHydrationWarning
       className={`${notoSansBengali.variable} ${inter.variable} ${ibmPlexMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-[#f3f4f6] text-[#111827] antialiased">
-        <LedgerProvider>{children}</LedgerProvider>
+        <ThemeProvider>
+          <LedgerProvider>{children}</LedgerProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

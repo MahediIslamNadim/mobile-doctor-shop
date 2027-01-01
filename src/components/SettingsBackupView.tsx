@@ -11,15 +11,19 @@ import {
   History,
   KeyRound,
   Lock,
+  Monitor,
+  Moon,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
   ShieldCheck,
+  Sun,
   Trash2,
   Upload,
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
+import { ThemeMode, useTheme } from "@/context/ThemeContext";
 import type { AuditLogEntry } from "@/lib/auditLog";
 import {
   AuditSeverityFilter,
@@ -75,6 +79,7 @@ export function SettingsBackupView() {
     signOutOwner,
     showToast,
   } = useLedger();
+  const { theme, resolvedTheme, setTheme } = useTheme();
 
   const [shopName, setShopName] = useState(settings.shop_name);
   const [shopLocation, setShopLocation] = useState(settings.shop_location);
@@ -448,6 +453,56 @@ export function SettingsBackupView() {
 
   return (
     <div className="space-y-4">
+      {/* Appearance / Dark Mode Selector */}
+      <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#f9fafb] border-b border-[#d1d5db] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {resolvedTheme === "dark" ? (
+              <Moon className="w-4 h-4 text-[#0f766e]" />
+            ) : (
+              <Sun className="w-4 h-4 text-[#0f766e]" />
+            )}
+            <div>
+              <h2 className="text-xs font-bold text-[#111827]">
+                ডিসপ্লে ও থিম (Appearance / Dark Mode)
+              </h2>
+              <p className="text-[11px] text-[#4b5563]">
+                রাতের কাজের জন্য ডার্ক মোড চালু করুন — প্রিন্ট রশিদ ও A4 রিপোর্ট সবসময় সাদা কাগজে পরিষ্কার প্রিন্ট হবে
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-[#f3f4f6] p-0.5 text-xs">
+            {(
+              [
+                { id: "light" as ThemeMode, label: "লাইট", Icon: Sun },
+                { id: "dark" as ThemeMode, label: "ডার্ক", Icon: Moon },
+                { id: "system" as ThemeMode, label: "সিস্টেম", Icon: Monitor },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = theme === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  id={`settings-theme-${id}-btn`}
+                  onClick={() => setTheme(id)}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[3px] font-semibold cursor-pointer ${
+                    active
+                      ? "bg-[#0f766e] text-white"
+                      : "text-[#4b5563] hover:text-[#111827]"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Backup & Export */}
         <section className="lg:col-span-7 bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">

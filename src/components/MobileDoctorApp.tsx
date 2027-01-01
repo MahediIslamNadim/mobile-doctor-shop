@@ -54,6 +54,7 @@ import { QuoteEstimatorModal } from "./QuoteEstimatorModal";
 import { ReceiptModal } from "./ReceiptModal";
 import { RepairRegisterView } from "./RepairRegisterView";
 import { SettingsBackupView } from "./SettingsBackupView";
+import { ThemeToggle } from "./ThemeToggle";
 import { UploadsStoragePanel } from "./UploadsStoragePanel";
 import { WarrantyCheckerView } from "./WarrantyCheckerView";
 
@@ -417,6 +418,7 @@ export function MobileDoctorApp() {
               <Plus className="w-3.5 h-3.5" />
               <span>নতুন জব</span>
             </button>
+            <ThemeToggle id="header-theme-toggle-btn" />
             <button
               type="button"
               onClick={() => signOutOwner()}
