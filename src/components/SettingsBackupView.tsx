@@ -119,6 +119,7 @@ export function SettingsBackupView() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [revokingSessions, setRevokingSessions] = useState(false);
 
   // Server Audit Log State
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -352,6 +353,31 @@ export function SettingsBackupView() {
       setPasswordError("সার্ভারের সাথে সংযোগ করা যায়নি।");
     } finally {
       setPasswordSaving(false);
+    }
+  };
+
+  const handleSignOutAllDevices = async () => {
+    if (
+      !window.confirm(
+        "আপনি কি নিশ্চিতভাবে সব ডিভাইস ও ব্রাউজার থেকে সাইন-আউট করতে চান? অন্য সব ডিভাইসে আবার পাসওয়ার্ড দিয়ে লগইন করতে হবে।"
+      )
+    ) {
+      return;
+    }
+    setRevokingSessions(true);
+    try {
+      const res = await fetch("/api/auth/logout-all", { method: "POST" });
+      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        showToast(data.error || "সব ডিভাইস থেকে সাইন-আউট করা যায়নি।", "error");
+      } else {
+        showToast(data.message || "সব ডিভাইস থেকে সাইন-আউট সম্পন্ন হয়েছে।");
+        window.location.reload();
+      }
+    } catch {
+      showToast("সার্ভারের সাথে সংযোগ করা যায়নি।", "error");
+    } finally {
+      setRevokingSessions(false);
     }
   };
 
@@ -702,14 +728,26 @@ export function SettingsBackupView() {
                   </button>
                 </form>
 
-                <button
-                  type="button"
-                  onClick={signOutOwner}
-                  className="ledger-btn-danger w-full text-xs"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  সাইন-আউট করুন
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={signOutOwner}
+                    className="ledger-btn-secondary w-full text-xs"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    সাইন-আউট করুন
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignOutAllDevices}
+                    disabled={revokingSessions}
+                    className="ledger-btn-danger w-full text-xs disabled:opacity-50"
+                    id="signout-all-devices-btn"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    {revokingSessions ? "বাতিল হচ্ছে..." : "সব ডিভাইস থেকে লগআউট"}
+                  </button>
+                </div>
               </>
             ) : (
               <div className="border border-[#d1d5db] bg-[#f9fafb] rounded-[4px] p-3 space-y-2 text-[11px] text-[#4b5563]">

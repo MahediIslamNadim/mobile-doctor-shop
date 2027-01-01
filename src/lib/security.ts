@@ -272,7 +272,8 @@ export type AuditActionType =
   | "ledger_restore"
   | "backup_created"
   | "backup_restored"
-  | "backup_deleted";
+  | "backup_deleted"
+  | "sessions_revoked";
 
 export type AuditSeverity = "info" | "warning" | "critical";
 

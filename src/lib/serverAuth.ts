@@ -6,12 +6,23 @@ import { hashPasswordScrypt, verifyPasswordScrypt } from "./security";
 import { getDataDir, writeFileAtomically } from "./serverStore";
 
 export const SESSION_COOKIE_NAME = "md_owner_session";
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
 
 interface OwnerAuthOverride {
-  password_hash: string;
+  password_hash?: string;
   session_version: number;
   updated_at: string;
+}
+
+export function getSessionCookieOptions(maxAgeSeconds: number = SESSION_TTL_SECONDS) {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.COOKIE_SECURE === "true",
+    path: "/",
+    maxAge: maxAgeSeconds,
+  };
 }
 
 function getOwnerAuthFilePath(): string {
@@ -24,13 +35,17 @@ function readOwnerAuthOverride(): OwnerAuthOverride | null {
     if (!fs.existsSync(filePath)) return null;
     const raw = fs.readFileSync(filePath, "utf8");
     const parsed = JSON.parse(raw) as Partial<OwnerAuthOverride>;
-    if (
+    const hasValidHash =
       typeof parsed.password_hash === "string" &&
-      parsed.password_hash.startsWith("scrypt$")
-    ) {
+      parsed.password_hash.startsWith("scrypt$");
+    const parsedVersion = Number(parsed.session_version);
+    const hasValidVersion =
+      Number.isFinite(parsedVersion) && parsedVersion >= 1;
+
+    if (hasValidHash || hasValidVersion) {
       return {
-        password_hash: parsed.password_hash,
-        session_version: Number(parsed.session_version) || 1,
+        ...(hasValidHash ? { password_hash: parsed.password_hash } : {}),
+        session_version: hasValidVersion ? Math.floor(parsedVersion) : 1,
         updated_at: parsed.updated_at || new Date().toISOString(),
       };
     }
@@ -40,12 +55,27 @@ function readOwnerAuthOverride(): OwnerAuthOverride | null {
   }
 }
 
+function writeOwnerAuthOverride(next: OwnerAuthOverride): void {
+  const dir = getDataDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const filePath = getOwnerAuthFilePath();
+  writeFileAtomically(filePath, JSON.stringify(next, null, 2));
+  try {
+    fs.chmodSync(filePath, 0o600);
+  } catch {
+    // Best-effort owner-only permissions on POSIX filesystems
+  }
+}
+
 export function getOwnerPassword(): string {
   return (process.env.OWNER_PASSWORD || "").trim();
 }
 
 export function isPasswordConfigured(): boolean {
-  return readOwnerAuthOverride() !== null || getOwnerPassword().length > 0;
+  return (
+    Boolean(readOwnerAuthOverride()?.password_hash) ||
+    getOwnerPassword().length > 0
+  );
 }
 
 /**
@@ -53,16 +83,29 @@ export function isPasswordConfigured(): boolean {
  * using a crash-safe atomic write and increments session_version to invalidate prior sessions.
  */
 export function saveNewOwnerPassword(newPassword: string): void {
-  const dir = getDataDir();
-  fs.mkdirSync(dir, { recursive: true });
   const existing = readOwnerAuthOverride();
   const next: OwnerAuthOverride = {
     password_hash: hashPasswordScrypt(newPassword),
     session_version: (existing?.session_version || 0) + 1,
     updated_at: new Date().toISOString(),
   };
-  const filePath = getOwnerAuthFilePath();
-  writeFileAtomically(filePath, JSON.stringify(next, null, 2));
+  writeOwnerAuthOverride(next);
+}
+
+/**
+ * Increments session_version atomically without changing the owner password,
+ * immediately revoking all active session cookies across all devices/browsers.
+ */
+export function revokeAllOwnerSessions(): number {
+  const existing = readOwnerAuthOverride();
+  const nextVersion = (existing?.session_version || 0) + 1;
+  const next: OwnerAuthOverride = {
+    ...(existing?.password_hash ? { password_hash: existing.password_hash } : {}),
+    session_version: nextVersion,
+    updated_at: new Date().toISOString(),
+  };
+  writeOwnerAuthOverride(next);
+  return nextVersion;
 }
 
 function getSigningSecret(): string {
@@ -86,7 +129,7 @@ function sha256Buf(value: string): Buffer {
 
 export function verifyOwnerPassword(candidate: string): boolean {
   const override = readOwnerAuthOverride();
-  if (override) {
+  if (override?.password_hash) {
     return verifyPasswordScrypt(candidate, override.password_hash);
   }
   const expected = getOwnerPassword();
