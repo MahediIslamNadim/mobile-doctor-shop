@@ -16,7 +16,7 @@ const sampleSettings: ShopSettings = {
   next_job_number: 1010,
   next_tx_number: 2010,
   shop_name: "Mobile Doctor",
-  shop_location: "Kadamchal Bazar, Sylhet",
+  shop_location: "Kodomchal Bazar, Austagram, Kishoreganj",
   shop_phone: "01700000000",
   default_warranty_condition: DEFAULT_WARRANTY_CONDITION,
 };

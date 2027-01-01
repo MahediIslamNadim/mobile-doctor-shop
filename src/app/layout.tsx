@@ -26,9 +26,9 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Mobile Doctor — রিপেয়ার খাতা, ওয়ারেন্টি ও ক্যাশবুক | কদমচাল বাজার, সিলেট",
+  title: "Mobile Doctor — রিপেয়ার খাতা, ওয়ারেন্টি ও ক্যাশবুক | কদমচাল বাজার, অষ্টগ্রাম, কিশোরগঞ্জ",
   description:
-    "Mobile Doctor (Kadamchal Bazar, Sylhet) — Single-owner mobile repair shop register, 4-layer anti-dispute warranty verification, cashbook ledger, and Microscope Fund budget planner.",
+    "Mobile Doctor (Kodomchal Bazar, Austagram, Kishoreganj) — Single-owner mobile repair shop register, 4-layer anti-dispute warranty verification, cashbook ledger, and Microscope Fund budget planner.",
   icons: {
     icon: "/favicon.svg",
   },

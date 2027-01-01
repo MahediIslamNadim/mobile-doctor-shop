@@ -6,6 +6,7 @@ import { JobInput, useLedger } from "@/context/LedgerContext";
 import { compressImageForUpload } from "@/lib/imageCompress";
 import { computeJobFinancials } from "@/lib/calculations";
 import { lookupCustomerHistory } from "@/lib/customerHistory";
+import { findDuplicateImeiJobs, validateImei } from "@/lib/imeiValidator";
 import { computeJobPricingSuggestions } from "@/lib/jobPricingSuggester";
 import { formatBDT, formatDateTime, toShopDateKey } from "@/lib/format";
 import {
@@ -169,6 +170,12 @@ export function JobFormModal({
         editingJob?.id
       ),
     [jobs, customerPhone, deviceModel, imei, editingJob?.id]
+  );
+
+  const imeiCheck = useMemo(() => validateImei(imei), [imei]);
+  const duplicateImeiJobs = useMemo(
+    () => findDuplicateImeiJobs(jobs, imei, editingJob?.id),
+    [jobs, imei, editingJob?.id]
   );
 
   const pricingSuggestions = useMemo(
@@ -557,6 +564,49 @@ export function JobFormModal({
                   value={imei}
                   onChange={(e) => setImei(e.target.value)}
                 />
+                {imeiCheck.status !== "empty" && (
+                  <div
+                    id="job-imei-feedback"
+                    className={`mt-1 flex flex-wrap items-center justify-between gap-1 text-[10px] font-medium ${
+                      imeiCheck.tone === "valid"
+                        ? "text-[#15803d]"
+                        : imeiCheck.tone === "error"
+                          ? "text-[#b91c1c]"
+                          : "text-[#b45309]"
+                    }`}
+                  >
+                    <span>{imeiCheck.labelBn}</span>
+                    {imeiCheck.suggestedImei15 &&
+                      (imeiCheck.status === "incomplete_14" ||
+                        imeiCheck.status === "invalid_checksum") && (
+                        <button
+                          type="button"
+                          onClick={() => setImei(imeiCheck.suggestedImei15 || imei)}
+                          className="underline font-mono font-semibold text-[#0f766e] hover:text-[#115e59] cursor-pointer"
+                          title={`সঠিক ১৫-ডিজিট IMEI বসাতে ক্লিক করুন: ${imeiCheck.suggestedImei15}`}
+                        >
+                          {imeiCheck.status === "incomplete_14"
+                            ? `+${imeiCheck.expectedCheckDigit} যোগ করুন`
+                            : `ঠিক করুন (${imeiCheck.expectedCheckDigit})`}
+                        </button>
+                      )}
+                  </div>
+                )}
+                {duplicateImeiJobs.length > 0 && (
+                  <div
+                    id="job-imei-duplicate-warning"
+                    className="mt-1 rounded-[4px] border border-[#fde68a] bg-[#fffbeb] px-2 py-1 text-[10px] text-[#b45309] leading-snug"
+                  >
+                    <strong>একই IMEI আগে ছিল:</strong>{" "}
+                    {duplicateImeiJobs
+                      .slice(0, 2)
+                      .map((j) => `${j.id} (${j.customer_name})`)
+                      .join(", ")}
+                    {duplicateImeiJobs.length > 2
+                      ? ` +${duplicateImeiJobs.length - 2}টি`
+                      : ""}
+                  </div>
+                )}
               </div>
               <div className="sm:col-span-4">
                 <label className="block text-xs font-semibold text-[#111827] mb-1">
