@@ -1,3 +1,4 @@
+import { sanitizeCsvCell } from "./csvSafe";
 import { InventoryPart, PART_CATEGORY_LABELS, PartCategory } from "./types";
 
 export type SupplierPaymentTerms =
@@ -256,8 +257,5 @@ export function buildSuppliersCsv(matches: SupplierRestockMatch[]): string {
     ]),
   ];
 
-  const escapeCsv = (val: string) =>
-    /[",\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val;
-
-  return "\uFEFF" + rows.map((r) => r.map(escapeCsv).join(",")).join("\n");
+  return "\uFEFF" + rows.map((r) => r.map(sanitizeCsvCell).join(",")).join("\n");
 }

@@ -1,3 +1,4 @@
+import { sanitizeCsvCell } from "./csvSafe";
 import { CashTransaction } from "./types";
 
 export const BDT_DENOMINATIONS = [
@@ -329,8 +330,5 @@ export function buildCashDrawerCsv(report: CashDrawerReport): string {
     ["Summary", `Variance (${report.status})`, "", String(report.variance)],
   ];
 
-  const escapeCsv = (val: string) =>
-    /[",\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val;
-
-  return "\uFEFF" + rows.map((r) => r.map(escapeCsv).join(",")).join("\n");
+  return "\uFEFF" + rows.map((r) => r.map(sanitizeCsvCell).join(",")).join("\n");
 }

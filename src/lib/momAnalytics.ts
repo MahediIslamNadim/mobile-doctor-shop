@@ -1,3 +1,4 @@
+import { sanitizeCsvCell } from "./csvSafe";
 import {
   AnalyticsPeriodFilter,
   SERVICE_CATEGORY_LABELS,
@@ -273,14 +274,6 @@ export function computeMomComparison(
   };
 }
 
-function csvCell(value: string | number): string {
-  const str = String(value);
-  if (/[",\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
 export function buildMomComparisonCsv(report: MomComparisonReport): string {
   const lines: string[] = [
     ["Section", "Metric / Category", report.previousMonth, report.currentMonth, "Delta", "Delta %"].join(","),
@@ -296,7 +289,7 @@ export function buildMomComparisonCsv(report: MomComparisonReport): string {
         m.delta,
         m.deltaPct === null ? "N/A" : `${m.deltaPct}%`,
       ]
-        .map(csvCell)
+        .map(sanitizeCsvCell)
         .join(",")
     );
   }
@@ -311,7 +304,7 @@ export function buildMomComparisonCsv(report: MomComparisonReport): string {
         s.profitDelta,
         s.profitDeltaPct === null ? "N/A" : `${s.profitDeltaPct}%`,
       ]
-        .map(csvCell)
+        .map(sanitizeCsvCell)
         .join(",")
     );
   }

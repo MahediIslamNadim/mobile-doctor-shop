@@ -1,3 +1,4 @@
+import { sanitizeCsvCell } from "./csvSafe";
 import { CashTransaction, ExpenseCategory } from "./types";
 
 export interface RecurringBill {
@@ -287,8 +288,5 @@ export function buildRecurringBillsCsv(summary: RecurringBillsSummary): string {
     ]),
   ];
 
-  const escapeCsv = (val: string) =>
-    /[",\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val;
-
-  return "\uFEFF" + rows.map((r) => r.map(escapeCsv).join(",")).join("\n");
+  return "\uFEFF" + rows.map((r) => r.map(sanitizeCsvCell).join(",")).join("\n");
 }

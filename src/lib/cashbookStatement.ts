@@ -1,3 +1,4 @@
+import { sanitizeCsvCell } from "./csvSafe";
 import {
   CATEGORY_SHORT_LABELS,
   CashTransaction,
@@ -108,14 +109,6 @@ export function buildCashbookStatement(
   };
 }
 
-function csvCell(value: string | number | null | undefined): string {
-  const raw = value === null || value === undefined ? "" : String(value);
-  if (/[",\r\n]/.test(raw)) {
-    return `"${raw.replace(/"/g, '""')}"`;
-  }
-  return raw;
-}
-
 export function exportCashbookStatementCsv(
   report: CashbookStatementReport,
   filter: CashbookStatementFilter = {}
@@ -171,5 +164,5 @@ export function exportCashbookStatementCsv(
     report.closingBalance,
   ]);
 
-  return `\uFEFF${lines.map((r) => r.map(csvCell).join(",")).join("\n")}`;
+  return `\uFEFF${lines.map((r) => r.map(sanitizeCsvCell).join(",")).join("\n")}`;
 }

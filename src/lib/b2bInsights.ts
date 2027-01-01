@@ -1,3 +1,4 @@
+import { sanitizeCsvCell } from "./csvSafe";
 import { B2BPartnerSummary } from "./b2b";
 
 export type PartnerRiskLevel = "high_risk" | "watch" | "healthy";
@@ -140,14 +141,6 @@ export function computeB2BCollectionInsights(
   };
 }
 
-function csvCell(value: string | number | null | undefined): string {
-  const raw = value === null || value === undefined ? "" : String(value);
-  if (/[",\r\n]/.test(raw)) {
-    return `"${raw.replace(/"/g, '""')}"`;
-  }
-  return raw;
-}
-
 export function exportB2BPartnersCsv(
   partners: B2BPartnerSummary[],
   insights: B2BCollectionInsights
@@ -184,6 +177,6 @@ export function exportB2BPartnersCsv(
   });
 
   return `\uFEFF${[headers, ...rows]
-    .map((r) => r.map(csvCell).join(","))
+    .map((r) => r.map(sanitizeCsvCell).join(","))
     .join("\n")}`;
 }
