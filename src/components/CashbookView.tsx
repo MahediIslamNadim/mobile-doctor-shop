@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Calendar, Download, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { triggerFileDownload } from "@/lib/backup";
@@ -11,6 +11,12 @@ import {
   filterCashbookTransactions,
 } from "@/lib/cashbookFilter";
 import { formatBDT, todayDateKey } from "@/lib/format";
+import {
+  DEFAULT_PAGE_SIZE,
+  PageSizeOption,
+  paginateItems,
+} from "@/lib/pagination";
+import { LedgerPaginationBar } from "./LedgerPaginationBar";
 import {
   CATEGORY_LABELS,
   CATEGORY_SHORT_LABELS,
@@ -31,6 +37,8 @@ export function CashbookView() {
   const [customTo, setCustomTo] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>(DEFAULT_PAGE_SIZE);
 
   // Add modal state
   const [txType, setTxType] = useState<TransactionType>("expense");
@@ -58,6 +66,15 @@ export function CashbookView() {
   );
 
   const summary = useMemo(() => computeCashbookSummary(filtered), [filtered]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, typeFilter, catFilter, periodPreset, customFrom, customTo]);
+
+  const paginated = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize]
+  );
 
   const hasActiveFilters =
     query.trim() !== "" ||
@@ -338,7 +355,7 @@ export function CashbookView() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((tx) => {
+                paginated.items.map((tx) => {
                   const isIncome = tx.type === "income";
                   return (
                     <tr key={tx.id} className="hover:bg-[#f9fafb]">
@@ -430,7 +447,7 @@ export function CashbookView() {
             কোনো লেনদেন পাওয়া যায়নি।
           </div>
         ) : (
-          filtered.map((tx) => {
+          paginated.items.map((tx) => {
             const isIncome = tx.type === "income";
             return (
               <div key={tx.id} className="p-3 text-xs space-y-1">
@@ -474,6 +491,21 @@ export function CashbookView() {
           })
         )}
       </section>
+
+      <LedgerPaginationBar
+        page={paginated.page}
+        totalPages={paginated.totalPages}
+        totalItems={paginated.totalItems}
+        startIndex={paginated.startIndex}
+        endIndex={paginated.endIndex}
+        pageSize={pageSize}
+        itemLabel="লেনদেন"
+        onPageChange={setPage}
+        onPageSizeChange={(nextSize) => {
+          setPageSize(nextSize);
+          setPage(1);
+        }}
+      />
 
       {/* Add Transaction Modal */}
       {showAdd && (

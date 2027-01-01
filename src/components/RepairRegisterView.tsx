@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpDown,
   Calendar,
@@ -33,6 +33,12 @@ import {
 } from "@/lib/types";
 import { evaluateWarranty } from "@/lib/warranty";
 import { sanitizePhotoUrl } from "@/lib/photoEvidence";
+import {
+  DEFAULT_PAGE_SIZE,
+  PageSizeOption,
+  paginateItems,
+} from "@/lib/pagination";
+import { LedgerPaginationBar } from "./LedgerPaginationBar";
 import { PhotoEvidenceModal } from "./PhotoEvidenceModal";
 import { CustomerTypeBadge, WarrantyBadge } from "./StatusBadge";
 
@@ -66,6 +72,8 @@ export function RepairRegisterView({
   const [customTo, setCustomTo] = useState("");
   const [sortBy, setSortBy] = useState<RepairSortKey>("newest");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>(DEFAULT_PAGE_SIZE);
 
   const today = todayDateKey();
 
@@ -97,6 +105,24 @@ export function RepairRegisterView({
   );
 
   const totals = useMemo(() => computeRepairRegisterTotals(filtered), [filtered]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    query,
+    statusFilter,
+    typeFilter,
+    dueOnly,
+    periodPreset,
+    customFrom,
+    customTo,
+    sortBy,
+  ]);
+
+  const paginated = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize]
+  );
 
   const hasActiveFilters =
     query.trim() !== "" ||
@@ -349,7 +375,7 @@ export function RepairRegisterView({
                   </td>
                 </tr>
               ) : (
-                filtered.map((job) => {
+                paginated.items.map((job) => {
                   const warranty = evaluateWarranty(job);
                   const canDeliverPay =
                     job.status !== "Delivered" || job.due_amount > 0;
@@ -555,7 +581,7 @@ export function RepairRegisterView({
             কোনো রিপেয়ার জব পাওয়া যায়নি।
           </div>
         ) : (
-          filtered.map((job) => {
+          paginated.items.map((job) => {
             const warranty = evaluateWarranty(job);
             const canDeliverPay =
               job.status !== "Delivered" || job.due_amount > 0;
@@ -680,6 +706,21 @@ export function RepairRegisterView({
           })
         )}
       </section>
+
+      <LedgerPaginationBar
+        page={paginated.page}
+        totalPages={paginated.totalPages}
+        totalItems={paginated.totalItems}
+        startIndex={paginated.startIndex}
+        endIndex={paginated.endIndex}
+        pageSize={pageSize}
+        itemLabel="জব"
+        onPageChange={setPage}
+        onPageSizeChange={(nextSize) => {
+          setPageSize(nextSize);
+          setPage(1);
+        }}
+      />
 
       <PhotoEvidenceModal
         job={photoModalJob}
