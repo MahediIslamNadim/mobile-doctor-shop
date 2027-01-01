@@ -2,6 +2,7 @@ export interface HealthCheckPayload {
   status: "ok" | "degraded";
   app: "mobile-doctor-shop";
   dbReadable: boolean;
+  dbWritable: boolean;
   uptimeSeconds: number;
   timestamp: string;
 }
@@ -22,12 +23,15 @@ export function shouldCachePath(pathname: string): boolean {
 export function buildHealthPayload(
   dbReadable: boolean,
   uptimeSeconds: number,
-  nowIso: string = new Date().toISOString()
+  nowIso: string = new Date().toISOString(),
+  dbWritable: boolean = dbReadable
 ): HealthCheckPayload {
+  const isHealthy = dbReadable && dbWritable;
   return {
-    status: dbReadable ? "ok" : "degraded",
+    status: isHealthy ? "ok" : "degraded",
     app: "mobile-doctor-shop",
     dbReadable,
+    dbWritable,
     uptimeSeconds: Math.max(0, Math.floor(uptimeSeconds)),
     timestamp: nowIso,
   };

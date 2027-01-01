@@ -1,4 +1,4 @@
-const CACHE_NAME = "mobile-doctor-shell-v1";
+const CACHE_NAME = "mobile-doctor-shell-v2";
 const CORE_ASSETS = ["/", "/manifest.json", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {

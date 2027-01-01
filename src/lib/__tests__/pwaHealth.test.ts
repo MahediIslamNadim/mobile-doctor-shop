@@ -21,6 +21,7 @@ describe("pwaHealth helpers", () => {
       status: "ok",
       app: "mobile-doctor-shop",
       dbReadable: true,
+      dbWritable: true,
       uptimeSeconds: 123,
       timestamp: "2026-12-29T13:00:00.000Z",
     });
@@ -28,6 +29,19 @@ describe("pwaHealth helpers", () => {
     const degraded = buildHealthPayload(false, -5, "2026-12-29T13:00:00.000Z");
     expect(degraded.status).toBe("degraded");
     expect(degraded.dbReadable).toBe(false);
+    expect(degraded.dbWritable).toBe(false);
     expect(degraded.uptimeSeconds).toBe(0);
+  });
+
+  it("marks health as degraded when database is readable but not writable (EACCES guard)", () => {
+    const readOnly = buildHealthPayload(
+      true,
+      45,
+      "2027-01-02T02:00:00.000Z",
+      false
+    );
+    expect(readOnly.status).toBe("degraded");
+    expect(readOnly.dbReadable).toBe(true);
+    expect(readOnly.dbWritable).toBe(false);
   });
 });

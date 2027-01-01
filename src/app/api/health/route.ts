@@ -8,21 +8,51 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   let dbReadable = false;
+  let dbWritable = false;
+
   try {
     const dataDir = getDataDir();
     const dbPath = getDbPath();
+
+    let dataDirWritable = false;
+    if (fs.existsSync(dataDir)) {
+      try {
+        fs.accessSync(dataDir, fs.constants.R_OK | fs.constants.W_OK);
+        dataDirWritable = true;
+      } catch {
+        dataDirWritable = false;
+      }
+    }
+
     if (fs.existsSync(dbPath)) {
-      fs.accessSync(dbPath, fs.constants.R_OK);
-      dbReadable = true;
+      try {
+        fs.accessSync(dbPath, fs.constants.R_OK);
+        dbReadable = true;
+      } catch {
+        dbReadable = false;
+      }
+
+      try {
+        fs.accessSync(dbPath, fs.constants.W_OK);
+        dbWritable = dataDirWritable;
+      } catch {
+        dbWritable = false;
+      }
     } else if (fs.existsSync(dataDir)) {
-      fs.accessSync(dataDir, fs.constants.R_OK | fs.constants.W_OK);
-      dbReadable = true;
+      dbReadable = dataDirWritable;
+      dbWritable = dataDirWritable;
     }
   } catch {
     dbReadable = false;
+    dbWritable = false;
   }
 
-  const payload = buildHealthPayload(dbReadable, process.uptime());
+  const payload = buildHealthPayload(
+    dbReadable,
+    process.uptime(),
+    new Date().toISOString(),
+    dbWritable
+  );
   return NextResponse.json(payload, {
     status: payload.status === "ok" ? 200 : 503,
     headers: {
