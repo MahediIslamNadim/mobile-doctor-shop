@@ -4,6 +4,7 @@ import type { ServerLedgerState } from "./serverStore";
 
 export const MAX_LOGIN_ATTEMPTS = 5;
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+export const MAX_RATE_LIMIT_BUCKETS = 5_000;
 export const MAX_JOBS_PAYLOAD = 50_000;
 export const MAX_TRANSACTIONS_PAYLOAD = 100_000;
 export const MAX_PARTS_PAYLOAD = 20_000;
@@ -21,15 +22,38 @@ interface RateLimitBucket {
 }
 
 /**
- * In-memory IP-based login rate limiter (5 failed attempts per 15-minute window).
+ * In-memory IP-based rate limiter with bounded bucket storage
+ * (default: 5 failed attempts per 15-minute window, max 5,000 tracked keys).
  */
 export class LoginRateLimiter {
   private buckets = new Map<string, RateLimitBucket>();
 
   constructor(
     private readonly maxAttempts: number = MAX_LOGIN_ATTEMPTS,
-    private readonly windowMs: number = LOGIN_WINDOW_MS
+    private readonly windowMs: number = LOGIN_WINDOW_MS,
+    private readonly maxBuckets: number = MAX_RATE_LIMIT_BUCKETS
   ) {}
+
+  get size(): number {
+    return this.buckets.size;
+  }
+
+  private prune(now: number): void {
+    for (const [k, b] of this.buckets) {
+      if (b.blockedUntil <= now && now - b.firstFailureAt > this.windowMs) {
+        this.buckets.delete(k);
+      }
+    }
+    if (this.buckets.size >= this.maxBuckets) {
+      const overflow = this.buckets.size - this.maxBuckets + 1;
+      let removed = 0;
+      for (const k of this.buckets.keys()) {
+        this.buckets.delete(k);
+        removed += 1;
+        if (removed >= overflow) break;
+      }
+    }
+  }
 
   check(key: string, now: number = Date.now()): RateLimitCheckResult {
     const bucket = this.buckets.get(key);
@@ -70,13 +94,20 @@ export class LoginRateLimiter {
 
   recordFailure(key: string, now: number = Date.now()): RateLimitCheckResult {
     let bucket = this.buckets.get(key);
-    if (!bucket || now - bucket.firstFailureAt > this.windowMs) {
+    if (!bucket) {
+      if (this.buckets.size >= this.maxBuckets) {
+        this.prune(now);
+      }
+      bucket = { failures: 0, firstFailureAt: now, blockedUntil: 0 };
+    } else if (now - bucket.firstFailureAt > this.windowMs) {
       bucket = { failures: 0, firstFailureAt: now, blockedUntil: 0 };
     }
     bucket.failures += 1;
     if (bucket.failures >= this.maxAttempts) {
       bucket.blockedUntil = now + this.windowMs;
     }
+    // Refresh insertion order so active keys are not evicted first
+    this.buckets.delete(key);
     this.buckets.set(key, bucket);
     return this.check(key, now);
   }
@@ -87,6 +118,7 @@ export class LoginRateLimiter {
 }
 
 export const globalLoginRateLimiter = new LoginRateLimiter();
+export const globalPasswordChangeRateLimiter = new LoginRateLimiter();
 
 export function extractClientIp(headers: Headers): string {
   const xff = headers.get("x-forwarded-for");

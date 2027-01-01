@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Mobile Doctor — Safe One-Command Ubuntu VPS Updater (NO Docker)
 # Automatically backs up ./data/mobile-doctor-db.json before pulling, building,
-# and restarting the systemd service.
+# and restarting the systemd service, then verifies /api/health.
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SERVICE_NAME="${SERVICE_NAME:-mobile-doctor}"
@@ -110,7 +110,7 @@ if ! npm run build; then
   exit 1
 fi
 
-# 5. Restart systemd service and verify health
+# 5. Restart systemd service and verify /api/health
 echo "[5/5] Restarting systemd service (${SERVICE_NAME})..."
 run_systemctl restart "$SERVICE_NAME"
 sleep 2
@@ -124,8 +124,23 @@ else
 fi
 
 if command -v curl >/dev/null 2>&1; then
-  HTTP_CODE="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${APP_PORT}/" || echo "000")"
-  echo "  -> Local HTTP health check (127.0.0.1:${APP_PORT}): HTTP ${HTTP_CODE}"
+  HEALTH_OK=0
+  HEALTH_URL="http://127.0.0.1:${APP_PORT}/api/health"
+  for attempt in 1 2 3 4 5; do
+    HEALTH_BODY="$(curl -sS -m 3 -w '\n%{http_code}' "$HEALTH_URL" 2>/dev/null || true)"
+    HTTP_CODE="$(echo "$HEALTH_BODY" | tail -n 1)"
+    JSON_BODY="$(echo "$HEALTH_BODY" | sed '$d')"
+    if [ "$HTTP_CODE" = "200" ] && echo "$JSON_BODY" | grep -q '"status":"ok"'; then
+      HEALTH_OK=1
+      echo "  -> Health check passed (${HEALTH_URL}): HTTP 200 (status=ok)"
+      break
+    fi
+    sleep 2
+  done
+  if [ "$HEALTH_OK" -ne 1 ]; then
+    echo "WARNING: Health check did not report status=ok at ${HEALTH_URL} (last HTTP=${HTTP_CODE:-000})."
+    echo "  -> Check logs: sudo journalctl -u ${SERVICE_NAME} -n 50 --no-pager"
+  fi
 fi
 
 echo ""

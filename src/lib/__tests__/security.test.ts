@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   detectSensitiveLedgerChanges,
+  globalLoginRateLimiter,
+  globalPasswordChangeRateLimiter,
   hashPasswordScrypt,
   LoginRateLimiter,
   validateLedgerPayload,
@@ -59,6 +61,33 @@ describe("LoginRateLimiter", () => {
     limiter.recordFailure("1.2.3.4", t0 + 66_000);
     limiter.reset("1.2.3.4");
     expect(limiter.check("1.2.3.4", t0 + 66_000).remainingAttempts).toBe(3);
+  });
+
+  it("evicts expired and oldest buckets to stay within maxBuckets memory cap", () => {
+    const limiter = new LoginRateLimiter(3, 60_000, 3);
+    const t0 = 2_000_000;
+
+    limiter.recordFailure("10.0.0.1", t0);
+    limiter.recordFailure("10.0.0.2", t0 + 1_000);
+    limiter.recordFailure("10.0.0.3", t0 + 2_000);
+    expect(limiter.size).toBe(3);
+
+    // Inserting a 4th key within the active window evicts the oldest key (10.0.0.1)
+    limiter.recordFailure("10.0.0.4", t0 + 3_000);
+    expect(limiter.size).toBe(3);
+    expect(limiter.check("10.0.0.1", t0 + 3_000).remainingAttempts).toBe(3);
+    expect(limiter.check("10.0.0.4", t0 + 3_000).remainingAttempts).toBe(2);
+
+    // After window expiry, pruning removes stale buckets before inserting a new key
+    limiter.recordFailure("10.0.0.5", t0 + 120_000);
+    expect(limiter.size).toBe(1);
+    expect(limiter.check("10.0.0.5", t0 + 120_000).remainingAttempts).toBe(2);
+  });
+
+  it("provides separate global limiters for login and password change", () => {
+    expect(globalLoginRateLimiter).toBeInstanceOf(LoginRateLimiter);
+    expect(globalPasswordChangeRateLimiter).toBeInstanceOf(LoginRateLimiter);
+    expect(globalPasswordChangeRateLimiter).not.toBe(globalLoginRateLimiter);
   });
 });
 
