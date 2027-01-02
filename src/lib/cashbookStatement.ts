@@ -1,4 +1,5 @@
 import { sanitizeCsvCell } from "./csvSafe";
+import { matchesNormalizedSearch } from "./textNormalize";
 import {
   CATEGORY_SHORT_LABELS,
   CashTransaction,
@@ -38,7 +39,7 @@ export function buildCashbookStatement(
   const toDate = (filter.toDate || "").trim();
   const typeFilter = filter.type || "all";
   const categoryFilter = filter.category || "all";
-  const q = (filter.query || "").trim().toLowerCase();
+  const q = filter.query || "";
 
   // Sort chronologically ascending (oldest first) for accurate running balance
   const sorted = [...transactions].sort((a, b) => {
@@ -68,16 +69,18 @@ export function buildCashbookStatement(
     if (typeFilter !== "all" && tx.type !== typeFilter) continue;
     if (categoryFilter !== "all" && tx.category !== categoryFilter) continue;
 
-    if (q) {
-      const hay = [
-        tx.date,
-        tx.description || "",
-        tx.linked_job_id || "",
-        CATEGORY_SHORT_LABELS[tx.category] || tx.category,
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!hay.includes(q)) continue;
+    if (
+      !matchesNormalizedSearch(
+        [
+          tx.date,
+          tx.description,
+          tx.linked_job_id,
+          CATEGORY_SHORT_LABELS[tx.category] || tx.category,
+        ],
+        q
+      )
+    ) {
+      continue;
     }
 
     const amt = Math.max(0, Number(tx.amount || 0));

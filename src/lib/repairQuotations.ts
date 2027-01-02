@@ -1,4 +1,4 @@
-import { extractAsciiDigits } from "./textNormalize";
+import { extractAsciiDigits, matchesNormalizedSearch } from "./textNormalize";
 import { todayDateKey } from "./format";
 
 export type QuoteChannel = "b2b" | "retail";
@@ -204,7 +204,6 @@ export function filterRepairQuotations(
   channelFilter: QuoteChannel | "ALL" = "ALL",
   todayKey: string = todayDateKey()
 ): RepairQuotation[] {
-  const q = query.trim().toLowerCase();
   const filtered = entries.filter((item) => {
     const effective = resolveEffectiveQuoteStatus(item, todayKey);
     if (statusFilter === "PENDING" && effective !== "draft" && effective !== "sent") {
@@ -220,18 +219,17 @@ export function filterRepairQuotations(
     if (channelFilter !== "ALL" && item.channel !== channelFilter) {
       return false;
     }
-    if (!q) return true;
-    const haystack = [
-      item.id,
-      item.customer_name,
-      item.customer_phone,
-      item.device_model,
-      item.problem_summary,
-      item.notes,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
+    return matchesNormalizedSearch(
+      [
+        item.id,
+        item.customer_name,
+        item.customer_phone,
+        item.device_model,
+        item.problem_summary,
+        item.notes,
+      ],
+      query
+    );
   });
 
   return [...filtered].sort((a, b) => {

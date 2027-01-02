@@ -1,4 +1,4 @@
-import { extractAsciiDigits } from "./textNormalize";
+import { extractAsciiDigits, matchesNormalizedSearch } from "./textNormalize";
 import { todayDateKey } from "./format";
 
 export type RmaDefectReason =
@@ -205,7 +205,6 @@ export function filterPartsRma(
   query: string,
   statusFilter: RmaStatus | "ALL" | "OPEN" = "ALL"
 ): PartsRmaEntry[] {
-  const q = query.trim().toLowerCase();
   const filtered = entries.filter((entry) => {
     if (statusFilter === "OPEN" && !isRmaOpen(entry.status)) return false;
     if (
@@ -215,20 +214,19 @@ export function filterPartsRma(
     ) {
       return false;
     }
-    if (!q) return true;
-    const haystack = [
-      entry.id,
-      entry.part_name,
-      entry.device_model,
-      entry.supplier_name,
-      entry.supplier_phone,
-      entry.invoice_ref,
-      RMA_DEFECT_REASON_LABELS[entry.defect_reason],
-      entry.notes,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
+    return matchesNormalizedSearch(
+      [
+        entry.id,
+        entry.part_name,
+        entry.device_model,
+        entry.supplier_name,
+        entry.supplier_phone,
+        entry.invoice_ref,
+        RMA_DEFECT_REASON_LABELS[entry.defect_reason],
+        entry.notes,
+      ],
+      query
+    );
   });
 
   return [...filtered].sort((a, b) => {

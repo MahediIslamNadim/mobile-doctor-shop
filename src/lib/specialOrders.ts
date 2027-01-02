@@ -1,4 +1,4 @@
-import { extractAsciiDigits } from "./textNormalize";
+import { extractAsciiDigits, matchesNormalizedSearch } from "./textNormalize";
 import { todayDateKey } from "./format";
 
 export type SpecialOrderStatus =
@@ -232,7 +232,6 @@ export function filterSpecialOrders(
   query: string,
   statusFilter: SpecialOrderStatus | "ACTIVE" | "ALL" = "ACTIVE"
 ): SpecialPartOrder[] {
-  const q = query.trim().toLowerCase();
   const filtered = orders.filter((order) => {
     if (statusFilter === "ACTIVE" && !isActiveSpecialOrder(order.status)) {
       return false;
@@ -244,19 +243,18 @@ export function filterSpecialOrders(
     ) {
       return false;
     }
-    if (!q) return true;
-    const haystack = [
-      order.id,
-      order.customer_name,
-      order.customer_phone,
-      order.device_model,
-      order.part_description,
-      order.supplier_name,
-      order.notes,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
+    return matchesNormalizedSearch(
+      [
+        order.id,
+        order.customer_name,
+        order.customer_phone,
+        order.device_model,
+        order.part_description,
+        order.supplier_name,
+        order.notes,
+      ],
+      query
+    );
   });
 
   return [...filtered].sort((a, b) => {

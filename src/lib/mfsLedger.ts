@@ -1,3 +1,5 @@
+import { matchesNormalizedSearch } from "./textNormalize";
+
 export type MfsChannel = "bKash" | "Nagad" | "Rocket" | "Bank";
 
 export type MfsEntryType =
@@ -200,17 +202,13 @@ export function filterMfsEntries(
 ): MfsEntry[] {
   const ch = opts.channel ?? "ALL";
   const ty = opts.type ?? "ALL";
-  const q = (opts.query ?? "").trim().toLowerCase();
 
   return entries.filter((e) => {
     if (ch !== "ALL" && e.channel !== ch) return false;
     if (ty !== "ALL" && e.type !== ty) return false;
-    if (!q) return true;
-    return (
-      e.channel.toLowerCase().includes(q) ||
-      (e.reference ?? "").toLowerCase().includes(q) ||
-      (e.note ?? "").toLowerCase().includes(q) ||
-      e.date.includes(q)
+    return matchesNormalizedSearch(
+      [e.channel, e.reference, e.note, e.date],
+      opts.query ?? ""
     );
   });
 }
