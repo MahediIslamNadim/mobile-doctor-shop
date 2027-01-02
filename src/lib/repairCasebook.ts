@@ -1,4 +1,5 @@
 import { todayDateKey } from "./format";
+import { matchesNormalizedSearch } from "./textNormalize";
 
 export type CaseFaultCategory =
   | "power_dead"
@@ -182,7 +183,6 @@ export function filterRepairCases(
   categoryFilter: CaseFaultCategory | "ALL" = "ALL",
   difficultyFilter: CaseDifficulty | "ALL" = "ALL"
 ): RepairCaseEntry[] {
-  const q = query.trim().toLowerCase();
   const filtered = entries.filter((entry) => {
     if (categoryFilter !== "ALL" && entry.fault_category !== categoryFilter) {
       return false;
@@ -190,19 +190,18 @@ export function filterRepairCases(
     if (difficultyFilter !== "ALL" && entry.difficulty !== difficultyFilter) {
       return false;
     }
-    if (!q) return true;
-    const haystack = [
-      entry.id,
-      entry.brand,
-      entry.device_model,
-      CASE_FAULT_CATEGORY_LABELS[entry.fault_category],
-      entry.symptom,
-      entry.ic_or_line,
-      entry.solution_steps,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
+    return matchesNormalizedSearch(
+      [
+        entry.id,
+        entry.brand,
+        entry.device_model,
+        CASE_FAULT_CATEGORY_LABELS[entry.fault_category],
+        entry.symptom,
+        entry.ic_or_line,
+        entry.solution_steps,
+      ],
+      query
+    );
   });
 
   return [...filtered].sort((a, b) => {

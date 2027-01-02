@@ -1,3 +1,4 @@
+import { matchesNormalizedSearch } from "./textNormalize";
 import { CustomerType, JobStatus, RepairJob } from "./types";
 
 export type BenchStage = "Pending" | "Working" | "Ready";
@@ -81,21 +82,17 @@ function matchesFilter(
   if (filter.onlyUrgent && ageDays < urgentThresholdDays) {
     return false;
   }
-  const q = (filter.query || "").trim().toLowerCase();
-  if (!q) return true;
-
-  const haystack = [
-    job.id,
-    job.customer_name,
-    job.customer_phone,
-    job.device_model,
-    job.problem,
-    job.seal_code,
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  return haystack.includes(q);
+  return matchesNormalizedSearch(
+    [
+      job.id,
+      job.customer_name,
+      job.customer_phone,
+      job.device_model,
+      job.problem,
+      job.seal_code,
+    ],
+    filter.query
+  );
 }
 
 /**

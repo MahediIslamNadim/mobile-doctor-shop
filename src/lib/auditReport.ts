@@ -1,5 +1,6 @@
 import type { AuditLogEntry } from "./auditLog";
 import type { ServerBackupInfo } from "./serverBackups";
+import { matchesNormalizedSearch } from "./textNormalize";
 
 export type AuditSeverityFilter = "all" | "critical" | "warning" | "info";
 
@@ -69,21 +70,20 @@ export function filterAuditLogs(
   options: AuditFilterOptions = {}
 ): AuditLogEntry[] {
   const severity = options.severity ?? "all";
-  const q = (options.query ?? "").trim().toLowerCase();
 
   return logs.filter((entry) => {
     if (severity !== "all" && entry.severity !== severity) {
       return false;
     }
-    if (!q) return true;
-
-    const actionLabel = getAuditActionLabel(entry.action).toLowerCase();
-    return (
-      entry.action.toLowerCase().includes(q) ||
-      actionLabel.includes(q) ||
-      entry.summary.toLowerCase().includes(q) ||
-      entry.ip.toLowerCase().includes(q) ||
-      entry.timestamp.toLowerCase().includes(q)
+    return matchesNormalizedSearch(
+      [
+        entry.action,
+        getAuditActionLabel(entry.action),
+        entry.summary,
+        entry.ip,
+        entry.timestamp,
+      ],
+      options.query ?? ""
     );
   });
 }

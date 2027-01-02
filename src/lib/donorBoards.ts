@@ -1,4 +1,5 @@
 import { todayDateKey } from "./format";
+import { matchesNormalizedSearch } from "./textNormalize";
 
 export type DonorBoardStatus = "intact" | "partial" | "depleted";
 
@@ -249,7 +250,6 @@ export function filterDonorBoards(
   query: string,
   statusFilter: DonorBoardStatus | "USABLE" | "ALL" = "USABLE"
 ): DonorBoard[] {
-  const q = query.trim().toLowerCase();
   const filtered = boards.filter((board) => {
     if (statusFilter === "USABLE" && board.status === "depleted") {
       return false;
@@ -261,20 +261,19 @@ export function filterDonorBoards(
     ) {
       return false;
     }
-    if (!q) return true;
-    const haystack = [
-      board.id,
-      board.brand,
-      board.device_model,
-      board.board_code,
-      board.storage_bin,
-      board.notes,
-      ...board.available_parts,
-      ...board.harvested_logs.map((l) => `${l.part_name} ${l.linked_job_id}`),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
+    return matchesNormalizedSearch(
+      [
+        board.id,
+        board.brand,
+        board.device_model,
+        board.board_code,
+        board.storage_bin,
+        board.notes,
+        ...board.available_parts,
+        ...board.harvested_logs.map((l) => `${l.part_name} ${l.linked_job_id}`),
+      ],
+      query
+    );
   });
 
   return [...filtered].sort((a, b) => {

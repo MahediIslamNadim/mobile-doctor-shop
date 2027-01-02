@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
+import type { AuditLogEntry } from "../auditLog";
+import { filterAuditLogs } from "../auditReport";
+import { buildBenchBoardState } from "../benchBoard";
 import { buildCashbookStatement } from "../cashbookStatement";
+import { DonorBoard, filterDonorBoards } from "../donorBoards";
 import { filterMfsEntries, MfsEntry } from "../mfsLedger";
+import { filterPriceQuotes, PriceQuoteEntry } from "../partsPriceWatch";
 import { filterPartsRma, PartsRmaEntry } from "../partsRma";
+import { filterRepairCases, RepairCaseEntry } from "../repairCasebook";
 import { filterRepairQuotations, RepairQuotation } from "../repairQuotations";
 import { filterSpecialOrders, SpecialPartOrder } from "../specialOrders";
-import { CashTransaction } from "../types";
+import { CashTransaction, RepairJob } from "../types";
 
 describe("normalized Bengali numeral & formatted phone search across lib filters", () => {
   it("matches Parts RMA entries with Bengali numerals and formatted phone numbers", () => {
@@ -120,5 +126,140 @@ describe("normalized Bengali numeral & formatted phone search across lib filters
     expect(buildCashbookStatement(txs, { query: "MD-২০৫" }).rowCount).toBe(1);
     expect(buildCashbookStatement(txs, { query: "০১৭১১৫৫৬৬৭৭" }).rowCount).toBe(1);
     expect(buildCashbookStatement(txs, { query: "২০২৬-১২-১৫" }).rowCount).toBe(1);
+  });
+
+  it("matches Audit Logs with Bengali timestamps and IP digits", () => {
+    const logs: AuditLogEntry[] = [
+      {
+        id: "aud-1",
+        timestamp: "2026-12-31T22:15:00.000Z",
+        action: "backup_deleted",
+        severity: "warning",
+        ip: "103.10.20.30",
+        summary: "সার্ভার ব্যাকআপ ডিলিট: manual-2026.json",
+      },
+    ];
+
+    expect(filterAuditLogs(logs, { query: "১০৩.১০" })).toHaveLength(1);
+    expect(filterAuditLogs(logs, { query: "২০২৬-১২-৩১" })).toHaveLength(1);
+  });
+
+  it("matches Bench Board jobs with Bengali phone numbers, job IDs, and seal codes", () => {
+    const jobs: RepairJob[] = [
+      {
+        id: "MD-1042",
+        created_at: "2026-12-30T10:00:00.000Z",
+        delivered_at: null,
+        customer_name: "রহিম উদ্দিন",
+        customer_phone: "01711-000001",
+        customer_type: "Retail",
+        device_model: "Redmi Note 11",
+        problem: "Display Change",
+        imei: "",
+        seal_code: "SL-884",
+        device_color_mark: "",
+        photo_url: "",
+        status: "Working",
+        service_charge: 2200,
+        parts_cost: 1400,
+        paid_amount: 500,
+        due_amount: 1700,
+        net_profit: 800,
+        warranty_days: 30,
+        warranty_expires_at: null,
+        warranty_condition: "",
+        notes: "",
+      },
+    ];
+
+    expect(
+      buildBenchBoardState(jobs, "2026-12-31", {
+        query: "০১৭১১০০০০০১",
+        customerType: "ALL",
+        onlyUrgent: false,
+      }).columns.Working
+    ).toHaveLength(1);
+    expect(
+      buildBenchBoardState(jobs, "2026-12-31", {
+        query: "SL-৮৮৪",
+        customerType: "ALL",
+        onlyUrgent: false,
+      }).columns.Working
+    ).toHaveLength(1);
+  });
+
+  it("matches Donor Boards with Bengali IC codes, model digits, and linked job IDs", () => {
+    const boards: DonorBoard[] = [
+      {
+        id: "DB-007",
+        added_date: "2026-12-20",
+        brand: "Xiaomi",
+        device_model: "Redmi Note 10 Pro",
+        board_code: "SM7150 / PMI632",
+        storage_bin: "ট্রে-A1",
+        source: "wholesale_buy",
+        purchase_cost: 600,
+        available_parts: ["PM7150L", "PMI632"],
+        harvested_logs: [
+          {
+            id: "HV-1",
+            part_name: "Backlight Coil",
+            harvested_date: "2026-12-25",
+            linked_job_id: "MD-20261225-002",
+            saved_value: 350,
+            note: "শর্ট লাইন ফিক্স",
+          },
+        ],
+        status: "partial",
+        notes: "",
+        updated_at: "2026-12-25T10:00:00.000Z",
+      },
+    ];
+
+    expect(filterDonorBoards(boards, "PMI৬৩২", "ALL")).toHaveLength(1);
+    expect(filterDonorBoards(boards, "Note ১০", "ALL")).toHaveLength(1);
+    expect(filterDonorBoards(boards, "MD-২০২৬১২২৫-০০২", "ALL")).toHaveLength(1);
+  });
+
+  it("matches Parts Price Watch quotes with Bengali model numbers", () => {
+    const quotes: PriceQuoteEntry[] = [
+      {
+        id: "pq-1",
+        partName: "OLED Display",
+        category: "Display",
+        modelCompatibility: "Redmi Note 11 / 11S",
+        supplierName: "Motalib Telecom",
+        unitPrice: 2200,
+        qualityGrade: "Original",
+        updatedDate: "2026-12-28",
+      },
+    ];
+
+    expect(filterPriceQuotes(quotes, { query: "Note ১১" })).toHaveLength(1);
+    expect(filterPriceQuotes(quotes, { query: "১১S" })).toHaveLength(1);
+  });
+
+  it("matches Repair Casebook entries with Bengali IC/model/case ID digits", () => {
+    const cases: RepairCaseEntry[] = [
+      {
+        id: "KB-019",
+        created_date: "2026-12-20",
+        brand: "Xiaomi",
+        device_model: "Redmi Note 10 Pro",
+        fault_category: "charging",
+        symptom: "0.4A stuck",
+        ic_or_line: "PMI632 / VBUS_OVP",
+        solution_steps: "PMI632 reball",
+        estimated_minutes: 45,
+        typical_charge: 1200,
+        difficulty: "advanced_ic",
+        times_reused: 4,
+        updated_at: "2026-12-28T10:00:00.000Z",
+      },
+    ];
+
+    expect(filterRepairCases(cases, "KB-০১৯")).toHaveLength(1);
+    expect(filterRepairCases(cases, "PMI৬৩২")).toHaveLength(1);
+    expect(filterRepairCases(cases, "Note ১০")).toHaveLength(1);
   });
 });

@@ -1,3 +1,5 @@
+import { matchesNormalizedSearch } from "./textNormalize";
+
 export type PriceWatchCategory =
   | "Display"
   | "Battery"
@@ -229,18 +231,19 @@ export function filterPriceQuotes(
     category?: PriceWatchCategory | "ALL";
   }
 ): PriceQuoteEntry[] {
-  const q = (opts.query ?? "").trim().toLowerCase();
   const cat = opts.category ?? "ALL";
 
   return quotes.filter((item) => {
     if (cat !== "ALL" && item.category !== cat) return false;
-    if (!q) return true;
-    return (
-      item.partName.toLowerCase().includes(q) ||
-      item.modelCompatibility.toLowerCase().includes(q) ||
-      item.supplierName.toLowerCase().includes(q) ||
-      item.qualityGrade.toLowerCase().includes(q) ||
-      (item.notes ?? "").toLowerCase().includes(q)
+    return matchesNormalizedSearch(
+      [
+        item.partName,
+        item.modelCompatibility,
+        item.supplierName,
+        item.qualityGrade,
+        item.notes,
+      ],
+      opts.query ?? ""
     );
   });
 }
