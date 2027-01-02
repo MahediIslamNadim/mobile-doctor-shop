@@ -1,4 +1,5 @@
 import { addDaysToDateKey, todayDateKey } from "./format";
+import { extractAsciiDigits, normalizeSearchText } from "./textNormalize";
 import {
   CATEGORY_LABELS,
   CashTransaction,
@@ -14,6 +15,12 @@ export type CashbookPeriodPreset =
   | "LAST_MONTH"
   | "CUSTOM";
 
+export type CashbookSortKey =
+  | "newest"
+  | "oldest"
+  | "amount_desc"
+  | "amount_asc";
+
 export interface CashbookDateRange {
   from: string | null;
   to: string | null;
@@ -26,6 +33,7 @@ export interface CashbookFilterOptions {
   periodPreset?: CashbookPeriodPreset;
   customFrom?: string;
   customTo?: string;
+  sortBy?: CashbookSortKey;
   today?: string;
 }
 
@@ -97,27 +105,54 @@ export function filterCashbookTransactions(
     periodPreset = "ALL",
     customFrom = "",
     customTo = "",
+    sortBy,
     today = todayDateKey(),
   } = options;
 
-  const q = query.trim().toLowerCase();
+  const q = normalizeSearchText(query);
+  const qDigits = extractAsciiDigits(query);
   const range = resolveCashbookDateRange(periodPreset, customFrom, customTo, today);
 
-  return transactions.filter((tx) => {
+  const filtered = transactions.filter((tx) => {
     if (typeFilter !== "ALL" && tx.type !== typeFilter) return false;
     if (catFilter !== "ALL" && tx.category !== catFilter) return false;
     if (range.from && tx.date < range.from) return false;
     if (range.to && tx.date > range.to) return false;
     if (q) {
       const catLabel = CATEGORY_LABELS[tx.category] || "";
+      const amountStr = String(tx.amount ?? "");
       const match =
-        tx.id.toLowerCase().includes(q) ||
-        tx.description.toLowerCase().includes(q) ||
-        (tx.linked_job_id || "").toLowerCase().includes(q) ||
-        catLabel.toLowerCase().includes(q);
+        normalizeSearchText(tx.id).includes(q) ||
+        normalizeSearchText(tx.description).includes(q) ||
+        normalizeSearchText(tx.linked_job_id || "").includes(q) ||
+        normalizeSearchText(catLabel).includes(q) ||
+        normalizeSearchText(tx.date).includes(q) ||
+        (qDigits.length > 0 && amountStr.includes(qDigits));
       if (!match) return false;
     }
     return true;
+  });
+
+  if (!sortBy) {
+    return filtered;
+  }
+
+  return [...filtered].sort((a, b) => {
+    if (sortBy === "oldest") {
+      return a.date.localeCompare(b.date) || a.id.localeCompare(b.id);
+    }
+    if (sortBy === "amount_desc") {
+      const diff = (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      if (diff !== 0) return diff;
+      return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
+    }
+    if (sortBy === "amount_asc") {
+      const diff = (Number(a.amount) || 0) - (Number(b.amount) || 0);
+      if (diff !== 0) return diff;
+      return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
+    }
+    // newest
+    return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
   });
 }
 

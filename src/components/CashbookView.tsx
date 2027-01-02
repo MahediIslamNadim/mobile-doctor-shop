@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Calendar, Download, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { ArrowUpDown, Calendar, Download, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { triggerFileDownload } from "@/lib/backup";
 import {
   CashbookPeriodPreset,
+  CashbookSortKey,
   buildCashbookCsv,
   computeCashbookSummary,
   filterCashbookTransactions,
@@ -33,6 +34,7 @@ export function CashbookView() {
   const [typeFilter, setTypeFilter] = useState<"ALL" | TransactionType>("ALL");
   const [catFilter, setCatFilter] = useState<"ALL" | TransactionCategory>("ALL");
   const [periodPreset, setPeriodPreset] = useState<CashbookPeriodPreset>("ALL");
+  const [sortBy, setSortBy] = useState<CashbookSortKey>("newest");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -60,16 +62,17 @@ export function CashbookView() {
         periodPreset,
         customFrom,
         customTo,
+        sortBy,
         today,
       }),
-    [transactions, query, typeFilter, catFilter, periodPreset, customFrom, customTo, today]
+    [transactions, query, typeFilter, catFilter, periodPreset, customFrom, customTo, sortBy, today]
   );
 
   const summary = useMemo(() => computeCashbookSummary(filtered), [filtered]);
 
   useEffect(() => {
     setPage(1);
-  }, [query, typeFilter, catFilter, periodPreset, customFrom, customTo]);
+  }, [query, typeFilter, catFilter, periodPreset, customFrom, customTo, sortBy]);
 
   const paginated = useMemo(
     () => paginateItems(filtered, page, pageSize),
@@ -80,7 +83,8 @@ export function CashbookView() {
     query.trim() !== "" ||
     typeFilter !== "ALL" ||
     catFilter !== "ALL" ||
-    periodPreset !== "ALL";
+    periodPreset !== "ALL" ||
+    sortBy !== "newest";
 
   const handleResetFilters = () => {
     setQuery("");
@@ -89,6 +93,7 @@ export function CashbookView() {
     setPeriodPreset("ALL");
     setCustomFrom("");
     setCustomTo("");
+    setSortBy("newest");
   };
 
   const handleExportCsv = () => {
@@ -181,7 +186,7 @@ export function CashbookView() {
               type="text"
               id="cashbook-search-input"
               className="ledger-input pl-8"
-              placeholder="বিবরণ, ID, জব নম্বর বা খাত দিয়ে খুঁজুন..."
+              placeholder="বিবরণ, ID, জব নম্বর, খাত বা টাকা দিয়ে খুঁজুন (বাংলা/ইংরেজি সংখ্যা)..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -315,12 +320,28 @@ export function CashbookView() {
             </div>
           )}
 
+          <div className="inline-flex items-center gap-1.5 ml-auto">
+            <ArrowUpDown className="w-3.5 h-3.5 text-[#4b5563] shrink-0" />
+            <select
+              id="cashbook-sort-select"
+              aria-label="ক্যাশবুক সর্ট অর্ডার"
+              className="ledger-select py-1 text-[11px]"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as CashbookSortKey)}
+            >
+              <option value="newest">নতুন আগে</option>
+              <option value="oldest">পুরোনো আগে</option>
+              <option value="amount_desc">বেশি টাকা আগে</option>
+              <option value="amount_asc">কম টাকা আগে</option>
+            </select>
+          </div>
+
           {hasActiveFilters && (
             <button
               type="button"
               id="cashbook-reset-filters-btn"
               onClick={handleResetFilters}
-              className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[#d1d5db] bg-[#f9fafb] text-[11px] font-medium text-[#374151] hover:bg-[#e5e7eb] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[#d1d5db] bg-[#f9fafb] text-[11px] font-medium text-[#374151] hover:bg-[#e5e7eb] cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               রিসেট

@@ -104,6 +104,35 @@ describe("cashbookFilter", () => {
     expect(partsOnly.map((t) => t.id)).toEqual(["TX-2"]);
   });
 
+  it("supports Bengali numeral search for ID, linked job, and amount, and 4-mode sorting", () => {
+    expect(
+      filterCashbookTransactions(SAMPLE_TXS, { query: "১০০২" }).map((t) => t.id)
+    ).toEqual(["TX-2"]);
+    expect(
+      filterCashbookTransactions(SAMPLE_TXS, { query: "১২০০" }).map((t) => t.id)
+    ).toEqual(["TX-2"]);
+    expect(
+      filterCashbookTransactions(SAMPLE_TXS, { query: "৫০০" }).map((t) => t.id)
+    ).toEqual(["TX-3"]);
+
+    expect(
+      filterCashbookTransactions(SAMPLE_TXS, { sortBy: "newest" }).map((t) => t.id)
+    ).toEqual(["TX-3", "TX-2", "TX-1"]);
+    expect(
+      filterCashbookTransactions(SAMPLE_TXS, { sortBy: "oldest" }).map((t) => t.id)
+    ).toEqual(["TX-1", "TX-2", "TX-3"]);
+    expect(
+      filterCashbookTransactions(SAMPLE_TXS, { sortBy: "amount_desc" }).map(
+        (t) => t.id
+      )
+    ).toEqual(["TX-1", "TX-2", "TX-3"]);
+    expect(
+      filterCashbookTransactions(SAMPLE_TXS, { sortBy: "amount_asc" }).map(
+        (t) => t.id
+      )
+    ).toEqual(["TX-3", "TX-2", "TX-1"]);
+  });
+
   it("computes income, expense, net balance, and entry counts", () => {
     const summary = computeCashbookSummary(SAMPLE_TXS);
     expect(summary).toEqual({
