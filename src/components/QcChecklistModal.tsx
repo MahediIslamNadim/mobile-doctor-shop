@@ -32,6 +32,7 @@ import {
   loadAllQcRecords,
   saveAllQcRecords,
 } from "@/lib/qcChecklist";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 
 interface QcChecklistModalProps {
   open: boolean;
@@ -58,7 +59,6 @@ export function QcChecklistModal({
   }, [open]);
 
   const filteredJobs = useMemo(() => {
-    const q = jobSearch.trim().toLowerCase();
     return jobs.filter((job) => {
       if (
         onlyActiveJobs &&
@@ -68,13 +68,15 @@ export function QcChecklistModal({
       ) {
         return false;
       }
-      if (!q) return true;
-      return (
-        job.id.toLowerCase().includes(q) ||
-        job.customer_name.toLowerCase().includes(q) ||
-        (job.customer_phone || "").toLowerCase().includes(q) ||
-        job.device_model.toLowerCase().includes(q) ||
-        (job.seal_code || "").toLowerCase().includes(q)
+      return matchesNormalizedSearch(
+        [
+          job.id,
+          job.customer_name,
+          job.customer_phone,
+          job.device_model,
+          job.seal_code,
+        ],
+        jobSearch
       );
     });
   }, [jobs, jobSearch, onlyActiveJobs]);

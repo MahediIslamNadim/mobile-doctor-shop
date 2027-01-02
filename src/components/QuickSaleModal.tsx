@@ -17,6 +17,7 @@ import {
 import { useLedger } from "@/context/LedgerContext";
 import { triggerFileDownload } from "@/lib/backup";
 import { formatBDT, todayDateKey } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import {
   buildQuickSaleCashbookDescription,
   buildQuickSaleReceiptText,
@@ -94,20 +95,17 @@ export function QuickSaleModal({ open, onClose }: QuickSaleModalProps) {
   );
 
   const inStockParts = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return inventoryParts
       .filter((p) => p.qty_in_stock > 0)
       .filter((p) =>
         categoryFilter === "ALL" ? true : p.category === categoryFilter
       )
-      .filter((p) => {
-        if (!q) return true;
-        return (
-          p.part_name.toLowerCase().includes(q) ||
-          p.model_compatibility.toLowerCase().includes(q) ||
-          p.id.toLowerCase().includes(q)
-        );
-      })
+      .filter((p) =>
+        matchesNormalizedSearch(
+          [p.part_name, p.model_compatibility, p.id],
+          search
+        )
+      )
       .sort((a, b) => {
         if (a.category === "accessories" && b.category !== "accessories")
           return -1;
@@ -118,14 +116,16 @@ export function QuickSaleModal({ open, onClose }: QuickSaleModalProps) {
   }, [inventoryParts, search, categoryFilter]);
 
   const filteredHistory = useMemo(() => {
-    const q = historySearch.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter(
-      (r) =>
-        r.id.toLowerCase().includes(q) ||
-        r.customerName.toLowerCase().includes(q) ||
-        r.customerPhone.toLowerCase().includes(q) ||
-        r.items.some((i) => i.partName.toLowerCase().includes(q))
+    return records.filter((r) =>
+      matchesNormalizedSearch(
+        [
+          r.id,
+          r.customerName,
+          r.customerPhone,
+          ...r.items.map((i) => i.partName),
+        ],
+        historySearch
+      )
     );
   }, [records, historySearch]);
 

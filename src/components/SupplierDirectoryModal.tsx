@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { formatBDT } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import {
   buildSupplierOrderWhatsAppUrl,
   buildSuppliersCsv,
@@ -74,7 +75,6 @@ export function SupplierDirectoryModal({
   );
 
   const filteredMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return allMatches.filter((m) => {
       if (
         specialtyFilter !== "ALL" &&
@@ -82,12 +82,14 @@ export function SupplierDirectoryModal({
       ) {
         return false;
       }
-      if (!q) return true;
-      return (
-        m.supplier.name.toLowerCase().includes(q) ||
-        m.supplier.marketLocation.toLowerCase().includes(q) ||
-        m.supplier.phone.includes(q) ||
-        (m.supplier.notes || "").toLowerCase().includes(q)
+      return matchesNormalizedSearch(
+        [
+          m.supplier.name,
+          m.supplier.marketLocation,
+          m.supplier.phone,
+          m.supplier.notes,
+        ],
+        searchQuery
       );
     });
   }, [allMatches, searchQuery, specialtyFilter]);
