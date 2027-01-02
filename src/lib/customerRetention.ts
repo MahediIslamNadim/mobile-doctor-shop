@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { RepairJob } from "./types";
 
 export type VisitCohortKey = "once" | "regular" | "vip";
@@ -40,7 +41,7 @@ export interface CustomerRetentionReport {
 }
 
 function normalizeCustomerKey(job: RepairJob): string {
-  const digits = (job.customer_phone || "").replace(/\D/g, "");
+  const digits = extractAsciiDigits(job.customer_phone);
   if (digits.length >= 7) {
     return `ph:${digits.slice(-10)}`;
   }

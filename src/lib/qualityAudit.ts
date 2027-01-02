@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { AnalyticsPeriodFilter } from "./analytics";
 import { todayDateKey, toShopDateKey } from "./format";
 import { RepairJob } from "./types";
@@ -55,7 +56,7 @@ function isDateInPeriod(dateKey: string, period: AnalyticsPeriodFilter): boolean
 }
 
 function normalizePhone(phone: string): string {
-  const digits = (phone || "").replace(/\D/g, "");
+  const digits = extractAsciiDigits(phone);
   if (digits.length >= 11 && digits.startsWith("880")) {
     return digits.slice(2);
   }

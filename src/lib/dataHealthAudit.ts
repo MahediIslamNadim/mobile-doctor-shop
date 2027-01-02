@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import type { CashTransaction, InventoryPart, RepairJob } from "@/lib/types";
 
 export type DataAuditSeverity = "critical" | "warning" | "info";
@@ -30,7 +31,7 @@ const SEVERITY_RANK: Record<DataAuditSeverity, number> = {
 };
 
 function countDigits(phone: string): number {
-  return (phone || "").replace(/\D/g, "").length;
+  return extractAsciiDigits(phone).length;
 }
 
 export function runDataHealthAudit(

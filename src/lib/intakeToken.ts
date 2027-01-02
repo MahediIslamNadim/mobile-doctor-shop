@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { toShopDateKey } from "./format";
 import { RepairJob, ShopSettings } from "./types";
 
@@ -124,7 +125,7 @@ function formatTaka(amount: number): string {
 }
 
 function normalizePhoneForWa(rawPhone: string): string {
-  const digits = (rawPhone || "").replace(/\D/g, "");
+  const digits = extractAsciiDigits(rawPhone);
   if (digits.length === 11 && digits.startsWith("01")) return `88${digits}`;
   if (digits.length === 13 && digits.startsWith("8801")) return digits;
   if (digits.length === 10 && digits.startsWith("1")) return `880${digits}`;

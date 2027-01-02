@@ -1,3 +1,4 @@
+import { extractAsciiDigits, normalizeBengaliDigits } from "./textNormalize";
 import { RepairJob, ShopSettings } from "./types";
 
 export type FollowUpCategory =
@@ -63,7 +64,7 @@ const CATEGORY_RANK: Record<FollowUpCategory, number> = {
  * Returns null if the input does not contain a plausible mobile number.
  */
 export function normalizeBangladeshPhone(rawPhone: string): string | null {
-  const digits = (rawPhone || "").replace(/\D/g, "");
+  const digits = extractAsciiDigits(rawPhone);
   if (!digits) return null;
 
   if (digits.length === 11 && digits.startsWith("01")) {
@@ -82,8 +83,8 @@ export function normalizeBangladeshPhone(rawPhone: string): string | null {
 }
 
 function buildTelHref(rawPhone: string): string | null {
-  const cleaned = (rawPhone || "").replace(/[^\d+]/g, "");
-  const digitCount = cleaned.replace(/\D/g, "").length;
+  const cleaned = normalizeBengaliDigits(rawPhone).replace(/[^\d+]/g, "");
+  const digitCount = extractAsciiDigits(cleaned).length;
   if (digitCount < 8) return null;
   return `tel:${cleaned}`;
 }
