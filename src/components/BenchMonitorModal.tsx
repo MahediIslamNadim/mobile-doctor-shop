@@ -19,6 +19,7 @@ import {
   computeBenchMonitorReport,
 } from "@/lib/benchMonitor";
 import { formatBDT } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import { CustomerType, RepairJob } from "@/lib/types";
 import { CustomerTypeBadge, JobStatusBadge } from "./StatusBadge";
 
@@ -57,7 +58,6 @@ export function BenchMonitorModal({
   const report = useMemo(() => computeBenchMonitorReport(jobs), [jobs]);
 
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return report.items.filter((item) => {
       if (categoryFilter === "OVERDUE" && !item.isOverdue) return false;
       if (
@@ -70,11 +70,16 @@ export function BenchMonitorModal({
       if (typeFilter !== "ALL" && item.job.customer_type !== typeFilter) {
         return false;
       }
-      if (q) {
-        const hay = `${item.job.id} ${item.job.customer_name} ${item.job.customer_phone} ${item.job.device_model} ${item.job.problem}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+      return matchesNormalizedSearch(
+        [
+          item.job.id,
+          item.job.customer_name,
+          item.job.customer_phone,
+          item.job.device_model,
+          item.job.problem,
+        ],
+        search
+      );
     });
   }, [report.items, categoryFilter, typeFilter, search]);
 

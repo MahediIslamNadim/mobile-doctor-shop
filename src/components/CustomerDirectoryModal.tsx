@@ -22,6 +22,7 @@ import {
   CustomerSortKey,
 } from "@/lib/customerDirectory";
 import { formatBDT, todayDateKey, toShopDateKey } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import { RepairJob } from "@/lib/types";
 import { CustomerTypeBadge, JobStatusBadge } from "./StatusBadge";
 
@@ -52,17 +53,15 @@ export function CustomerDirectoryModal({
   );
 
   const filteredEntries = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return summary.entries.filter((entry) => {
       if (filter === "REPEAT" && !entry.isRepeat) return false;
       if (filter === "DUE" && entry.totalDue <= 0) return false;
       if (filter === "Retail" && entry.customer_type !== "Retail") return false;
       if (filter === "B2B" && entry.customer_type !== "B2B") return false;
-      if (q) {
-        const hay = `${entry.customer_name} ${entry.customer_phone} ${entry.devices.join(" ")}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+      return matchesNormalizedSearch(
+        [entry.customer_name, entry.customer_phone, ...entry.devices],
+        search
+      );
     });
   }, [summary.entries, filter, search]);
 

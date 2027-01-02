@@ -19,6 +19,7 @@ import {
   DueAgingBucketKey,
 } from "@/lib/dueAging";
 import { formatBDT } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import { CustomerType, RepairJob } from "@/lib/types";
 import { CustomerTypeBadge } from "./StatusBadge";
 
@@ -48,7 +49,6 @@ export function DueAgingModal({
   const report = useMemo(() => computeDueAgingReport(jobs), [jobs]);
 
   const filteredGroups = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return report.groups.filter((g) => {
       if (bucketFilter !== "ALL" && g.highestBucket !== bucketFilter) {
         return false;
@@ -56,18 +56,14 @@ export function DueAgingModal({
       if (typeFilter !== "ALL" && g.customer_type !== typeFilter) {
         return false;
       }
-      if (q) {
-        const matchHeader =
-          g.customer_name.toLowerCase().includes(q) ||
-          g.customer_phone.toLowerCase().includes(q);
-        const matchJob = g.jobs.some(
-          (item) =>
-            item.job.id.toLowerCase().includes(q) ||
-            item.job.device_model.toLowerCase().includes(q)
-        );
-        if (!matchHeader && !matchJob) return false;
-      }
-      return true;
+      return matchesNormalizedSearch(
+        [
+          g.customer_name,
+          g.customer_phone,
+          ...g.jobs.flatMap((item) => [item.job.id, item.job.device_model]),
+        ],
+        search
+      );
     });
   }, [report.groups, bucketFilter, typeFilter, search]);
 

@@ -24,6 +24,7 @@ import {
   FollowUpItem,
 } from "@/lib/followUpQueue";
 import { formatBDT, todayDateKey } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import { RepairJob } from "@/lib/types";
 
 interface FollowUpQueueModalProps {
@@ -88,21 +89,19 @@ export function FollowUpQueueModal({
   );
 
   const filteredItems = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return summary.items.filter((item) => {
       if (filterTab !== "ALL" && item.category !== filterTab) return false;
-      if (!q) return true;
-      const haystack = [
-        item.job.id,
-        item.job.customer_name,
-        item.job.customer_phone,
-        item.job.device_model,
-        item.job.problem,
-        item.reasonLabel,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
+      return matchesNormalizedSearch(
+        [
+          item.job.id,
+          item.job.customer_name,
+          item.job.customer_phone,
+          item.job.device_model,
+          item.job.problem,
+          item.reasonLabel,
+        ],
+        query
+      );
     });
   }, [summary.items, filterTab, query]);
 
