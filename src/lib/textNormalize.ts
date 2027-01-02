@@ -39,3 +39,44 @@ export function normalizeSearchText(raw: string | null | undefined): string {
 export function extractAsciiDigits(raw: string | null | undefined): string {
   return normalizeBengaliDigits(raw).replace(/\D/g, "");
 }
+
+/**
+ * Checks whether any field matches a user search query after Bengali numeral
+ * (০-৯ -> 0-9) and case normalization. Also matches formatted phone queries
+ * (e.g. "০১৭১১-২২৩৩৪৪" against "01711223344").
+ */
+export function matchesNormalizedSearch(
+  fields: Array<string | number | null | undefined>,
+  rawQuery: string | null | undefined
+): boolean {
+  const q = normalizeSearchText(rawQuery);
+  if (!q) return true;
+  const qDigits = extractAsciiDigits(rawQuery);
+  const isPhoneLikeQuery =
+    qDigits.length >= 4 && /^[\d\s+\-().]+$/.test(q);
+
+  for (const field of fields) {
+    if (field === null || field === undefined) continue;
+    const normalized = normalizeSearchText(String(field));
+    if (!normalized) continue;
+    if (normalized.includes(q)) return true;
+    if (isPhoneLikeQuery) {
+      const fieldDigits = extractAsciiDigits(String(field));
+      const normalizedQDigits =
+        qDigits.startsWith("8801") && qDigits.length === 13
+          ? qDigits.slice(2)
+          : qDigits;
+      const normalizedFieldDigits =
+        fieldDigits.startsWith("8801") && fieldDigits.length === 13
+          ? fieldDigits.slice(2)
+          : fieldDigits;
+      if (
+        fieldDigits.includes(qDigits) ||
+        normalizedFieldDigits.includes(normalizedQDigits)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}

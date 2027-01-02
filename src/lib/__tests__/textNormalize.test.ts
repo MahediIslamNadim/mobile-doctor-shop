@@ -8,6 +8,7 @@ import {
 } from "../format";
 import {
   extractAsciiDigits,
+  matchesNormalizedSearch,
   normalizeBengaliDigits,
   normalizeSearchText,
 } from "../textNormalize";
@@ -83,5 +84,39 @@ describe("textNormalize", () => {
 
     expect(dir.entries).toHaveLength(1);
     expect(dir.entries[0].totalJobs).toBe(2);
+  });
+
+  it("matches Bengali numerals, formatted phone numbers, and mixed-case fields via matchesNormalizedSearch", () => {
+    const fields = [
+      "MD-1042",
+      "Karim Telecom",
+      "01711223344",
+      "Samsung Galaxy A54 5G",
+      "356789012345678",
+    ];
+
+    expect(matchesNormalizedSearch(fields, "")).toBe(true);
+    expect(matchesNormalizedSearch(fields, "   ")).toBe(true);
+
+    expect(matchesNormalizedSearch(fields, "MD-১০৪২")).toBe(true);
+    expect(matchesNormalizedSearch(fields, "০১৭১১২২৩৩৪৪")).toBe(true);
+    expect(matchesNormalizedSearch(fields, "০১৭১১-২২৩৩৪৪")).toBe(true);
+    expect(matchesNormalizedSearch(fields, "+৮৮০১৭১১-২২৩৩৪৪")).toBe(true);
+    expect(matchesNormalizedSearch(["+8801711223344"], "০১৭১১-২২৩৩৪৪")).toBe(
+      true
+    );
+    expect(matchesNormalizedSearch(fields, "A৫৪")).toBe(true);
+    expect(matchesNormalizedSearch(fields, "৫৬৭৮")).toBe(true);
+
+    expect(matchesNormalizedSearch(fields, "০১৮৯৯৯৯৯৯৯৯")).toBe(false);
+    expect(matchesNormalizedSearch([null, undefined, ""], "md-1042")).toBe(
+      false
+    );
+  });
+
+  it("validates Bengali phone digit count and last-4 extraction for JobFormModal and ReceiptModal", () => {
+    expect(extractAsciiDigits("০১৭১১-২২৩৩৪৪").length).toBeGreaterThanOrEqual(4);
+    expect(extractAsciiDigits("০১৭১১-২২৩৩৪৪").slice(-4)).toBe("3344");
+    expect(extractAsciiDigits("১২৩").length).toBeLessThan(4);
   });
 });

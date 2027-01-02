@@ -8,6 +8,7 @@ import { computeJobFinancials } from "@/lib/calculations";
 import { lookupCustomerHistory } from "@/lib/customerHistory";
 import { findDuplicateImeiJobs, validateImei } from "@/lib/imeiValidator";
 import { computeJobPricingSuggestions } from "@/lib/jobPricingSuggester";
+import { extractAsciiDigits } from "@/lib/textNormalize";
 import { formatBDT, formatDateTime, toShopDateKey } from "@/lib/format";
 import {
   COMMON_PROBLEMS,
@@ -206,7 +207,7 @@ export function JobFormModal({
       setError("কাস্টমারের নাম দিন।");
       return;
     }
-    if (!customerPhone.trim() || customerPhone.replace(/\D/g, "").length < 4) {
+    if (!customerPhone.trim() || extractAsciiDigits(customerPhone).length < 4) {
       setError("সঠিক ফোন নম্বর দিন (কমপক্ষে শেষ ৪ ডিজিট)।");
       return;
     }

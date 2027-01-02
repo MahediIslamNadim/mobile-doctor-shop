@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { formatBDT, toShopDateKey } from "@/lib/format";
+import { extractAsciiDigits } from "@/lib/textNormalize";
 import {
   buildIntakeTokenModel,
   buildIntakeWhatsAppMessage,
@@ -145,7 +146,7 @@ export function ReceiptModal({ job, onClose }: ReceiptModalProps) {
   const dateLabel = job.delivered_at
     ? toShopDateKey(job.delivered_at)
     : toShopDateKey(job.created_at);
-  const phoneLast4 = (job.customer_phone || "").replace(/\D/g, "").slice(-4);
+  const phoneLast4 = extractAsciiDigits(job.customer_phone).slice(-4);
   const widthClass = paperWidth === "80mm" ? "w-[302px]" : "w-[220px]";
 
   const handleCopyText = async () => {
