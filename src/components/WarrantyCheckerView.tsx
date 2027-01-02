@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -18,6 +18,11 @@ import {
 import { useLedger } from "@/context/LedgerContext";
 import { triggerFileDownload } from "@/lib/backup";
 import { formatBDT, formatDateTime, todayDateKey, toShopDateKey } from "@/lib/format";
+import {
+  DEFAULT_PAGE_SIZE,
+  PageSizeOption,
+  paginateItems,
+} from "@/lib/pagination";
 import { RepairJob } from "@/lib/types";
 import {
   buildWhatsAppUrl,
@@ -26,11 +31,13 @@ import {
 } from "@/lib/warranty";
 import {
   WarrantyFilterTab,
+  buildQuickWarrantyChips,
   buildWarrantyRegister,
   exportWarrantyRegisterCsv,
   filterWarrantyRegister,
 } from "@/lib/warrantyRegister";
 import { sanitizePhotoUrl } from "@/lib/photoEvidence";
+import { LedgerPaginationBar } from "./LedgerPaginationBar";
 import { PhotoEvidenceModal } from "./PhotoEvidenceModal";
 import { CustomerTypeBadge, JobStatusBadge } from "./StatusBadge";
 
@@ -46,6 +53,8 @@ export function WarrantyCheckerView({
   const { jobs, jobEvents, settings, updateJobStatus, showToast } = useLedger();
   const [query, setQuery] = useState("");
   const [statusTab, setStatusTab] = useState<WarrantyFilterTab>("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>(DEFAULT_PAGE_SIZE);
   const [photoModalJob, setPhotoModalJob] = useState<RepairJob | null>(null);
 
   const registerSummary = useMemo(
@@ -72,11 +81,24 @@ export function WarrantyCheckerView({
       }));
     }
     if (!query.trim()) {
-      // Show warranty-relevant recent jobs by default for quick glance
-      return jobs.slice(0, 6).map((job) => ({ job, score: 0, reasons: [] }));
+      return jobs.map((job) => ({ job, score: 0, reasons: [] }));
     }
     return searchJobs(jobs, query);
   }, [jobs, query, statusTab, filteredRegisterItems]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, statusTab]);
+
+  const paginated = useMemo(
+    () => paginateItems(results, page, pageSize),
+    [results, page, pageSize]
+  );
+
+  const quickChips = useMemo(
+    () => buildQuickWarrantyChips(registerSummary.items, jobs, 5),
+    [registerSummary.items, jobs]
+  );
 
   const handleExportCsv = () => {
     if (filteredRegisterItems.length === 0) return;
@@ -87,14 +109,6 @@ export function WarrantyCheckerView({
   };
 
   const hasActiveFilter = query.trim() !== "" || statusTab !== "all";
-
-  const sampleChips = [
-    { label: "SL-A14-88 (সিল কোড)", value: "SL-A14-88" },
-    { label: "5566 (শেষ ৪ ডিজিট)", value: "5566" },
-    { label: "MD-1001 (মেয়াদ শেষ)", value: "MD-1001" },
-    { label: "MD-1007 (ডেলিভারি বাকি)", value: "MD-1007" },
-    { label: "864219053812445 (IMEI)", value: "864219053812445" },
-  ];
 
   return (
     <div className="space-y-4">
@@ -277,22 +291,24 @@ export function WarrantyCheckerView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-[#4b5563] mr-1">দ্রুত টেস্ট:</span>
-          {sampleChips.map((chip) => (
-            <button
-              key={chip.value}
-              type="button"
-              onClick={() => {
-                setStatusTab("all");
-                setQuery(chip.value);
-              }}
-              className="border border-[#d1d5db] bg-[#f9fafb] hover:border-[#0f766e] hover:text-[#0f766e] rounded-[4px] px-2 py-1 text-[11px] num text-[#111827] cursor-pointer"
-            >
-              {chip.label}
-            </button>
-          ))}
-        </div>
+        {quickChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-[#4b5563] mr-1">দ্রুত লুকআপ:</span>
+            {quickChips.map((chip) => (
+              <button
+                key={`${chip.kind}-${chip.value}`}
+                type="button"
+                onClick={() => {
+                  setStatusTab("all");
+                  setQuery(chip.value);
+                }}
+                className="border border-[#d1d5db] bg-[#f9fafb] hover:border-[#0f766e] hover:text-[#0f766e] rounded-[4px] px-2 py-1 text-[11px] num text-[#111827] cursor-pointer"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Results Header */}
@@ -300,7 +316,7 @@ export function WarrantyCheckerView({
         <span>
           {query.trim()
             ? `"${query}" অনুসন্ধানে পাওয়া গেছে: `
-            : "সাম্প্রতিক জব তালিকা (সার্চ করে নির্দিষ্ট জব যাচাই করুন): "}
+            : "ওয়ারেন্টি ও জব তালিকা (সার্চ করে নির্দিষ্ট জব যাচাই করুন): "}
           <strong className="num text-[#111827]">{results.length}টি</strong>
         </span>
       </div>
@@ -318,7 +334,7 @@ export function WarrantyCheckerView({
         </div>
       ) : (
         <div className="space-y-3">
-          {results.map(({ job, reasons }) => {
+          {paginated.items.map(({ job, reasons }) => {
             const w = evaluateWarranty(job);
             const events = jobEvents[job.id] || [];
             const waUrl = buildWhatsAppUrl(job, settings);
@@ -581,6 +597,21 @@ export function WarrantyCheckerView({
           })}
         </div>
       )}
+
+      <LedgerPaginationBar
+        page={paginated.page}
+        totalPages={paginated.totalPages}
+        totalItems={paginated.totalItems}
+        startIndex={paginated.startIndex}
+        endIndex={paginated.endIndex}
+        pageSize={pageSize}
+        itemLabel="জব"
+        onPageChange={setPage}
+        onPageSizeChange={(next) => {
+          setPageSize(next);
+          setPage(1);
+        }}
+      />
 
       <PhotoEvidenceModal
         job={photoModalJob}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildQuickWarrantyChips,
   buildWarrantyRegister,
   exportWarrantyRegisterCsv,
   filterWarrantyRegister,
@@ -153,5 +154,41 @@ describe("warrantyRegister helpers", () => {
     expect(filterWarrantyRegister(summary.items, "", "pending")).toHaveLength(1);
     const csv = exportWarrantyRegisterCsv(summary.items);
     expect(csv).toContain("'=HYPERLINK(");
+  });
+
+  it("builds dynamic real-data quick warranty chips without hardcoded demo IDs", () => {
+    expect(buildQuickWarrantyChips([], [])).toEqual([]);
+
+    const jobs: RepairJob[] = [
+      makeJob({
+        id: "MD-901",
+        seal_code: "SL-REAL-1",
+        customer_phone: "০১৭১১-৮৮৯৯০০",
+        imei: "490154203237518",
+        warranty_expires_at: "2027-01-03T12:00:00.000Z",
+      }),
+      makeJob({
+        id: "MD-902",
+        seal_code: "SL-REAL-2",
+        warranty_expires_at: "2026-12-10T12:00:00.000Z",
+      }),
+      makeJob({
+        id: "MD-903",
+        seal_code: "SL-REAL-3",
+        status: "Ready",
+        delivered_at: null,
+        warranty_expires_at: null,
+      }),
+    ];
+
+    const summary = buildWarrantyRegister(jobs, {}, NOW_MS, 7);
+    const chips = buildQuickWarrantyChips(summary.items, jobs, 5);
+    expect(chips.map((c) => c.value)).toEqual([
+      "SL-REAL-1",
+      "9900",
+      "MD-902",
+      "MD-903",
+      "490154203237518",
+    ]);
   });
 });

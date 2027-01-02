@@ -1,4 +1,4 @@
-import { normalizeSearchText } from "./textNormalize";
+import { extractAsciiDigits, normalizeSearchText } from "./textNormalize";
 import { JobEvent, RepairJob } from "./types";
 
 export type WarrantyState =
@@ -36,6 +36,12 @@ export interface WarrantyRegisterSummary {
   claimedJobsCount: number;
   totalClaimsCount: number;
   items: WarrantyRegisterItem[];
+}
+
+export interface QuickWarrantyChip {
+  label: string;
+  value: string;
+  kind: "seal" | "phone" | "job_id" | "imei";
 }
 
 const MS_PER_DAY = 86_400_000;
@@ -199,6 +205,84 @@ export function filterWarrantyRegister(
 
     return hay.includes(q);
   });
+}
+
+/**
+ * Builds up to `maxChips` real-data quick lookup chips from live shop records
+ * (Seal Code, last-4 phone digits, expired Job ID, pending Job ID, and IMEI)
+ * so the quick-lookup bar always reflects actual VPS jobs rather than hardcoded demo IDs.
+ */
+export function buildQuickWarrantyChips(
+  items: WarrantyRegisterItem[],
+  jobs: RepairJob[],
+  maxChips: number = 5
+): QuickWarrantyChip[] {
+  const chips: QuickWarrantyChip[] = [];
+  const seenValues = new Set<string>();
+
+  const pushUnique = (chip: QuickWarrantyChip) => {
+    if (chips.length >= maxChips) return;
+    const key = normalizeSearchText(chip.value);
+    if (!key || seenValues.has(key)) return;
+    seenValues.add(key);
+    chips.push(chip);
+  };
+
+  // 1. Seal code from most urgent active/expiring warranty
+  const activeSeal = items.find(
+    (i) => (i.state === "expiring_soon" || i.state === "active") && i.sealCode
+  );
+  if (activeSeal) {
+    pushUnique({
+      label: `${activeSeal.sealCode} (সিল কোড)`,
+      value: activeSeal.sealCode,
+      kind: "seal",
+    });
+  }
+
+  // 2. Last 4 phone digits from most recent job with a valid phone
+  const phoneJob = jobs.find((j) => extractAsciiDigits(j.customer_phone).length >= 4);
+  if (phoneJob) {
+    const last4 = extractAsciiDigits(phoneJob.customer_phone).slice(-4);
+    pushUnique({
+      label: `${last4} (শেষ ৪ ডিজিট)`,
+      value: last4,
+      kind: "phone",
+    });
+  }
+
+  // 3. Most recently expired warranty Job ID
+  const expiredItem = items.find((i) => i.state === "expired");
+  if (expiredItem) {
+    pushUnique({
+      label: `${expiredItem.job.id} (মেয়াদ শেষ)`,
+      value: expiredItem.job.id,
+      kind: "job_id",
+    });
+  }
+
+  // 4. Pending-delivery warranty Job ID
+  const pendingItem = items.find((i) => i.state === "pending_delivery");
+  if (pendingItem) {
+    pushUnique({
+      label: `${pendingItem.job.id} (ডেলিভারি বাকি)`,
+      value: pendingItem.job.id,
+      kind: "job_id",
+    });
+  }
+
+  // 5. Real IMEI from any job that has one recorded
+  const imeiJob = jobs.find((j) => extractAsciiDigits(j.imei).length >= 14);
+  if (imeiJob && imeiJob.imei) {
+    const cleanImei = imeiJob.imei.trim();
+    pushUnique({
+      label: `${cleanImei} (IMEI)`,
+      value: cleanImei,
+      kind: "imei",
+    });
+  }
+
+  return chips;
 }
 
 function csvCell(value: string | number | null | undefined): string {
