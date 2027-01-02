@@ -3,6 +3,7 @@ import {
   buildB2BWhatsAppReminderText,
   buildB2BWhatsAppUrl,
   computeB2BLedger,
+  filterAndSortB2BPartners,
   formatWhatsAppPhoneBD,
   getAvailableB2BMonths,
   normalizePartnerKey,
@@ -50,10 +51,13 @@ function makeJob(overrides: Partial<RepairJob>): RepairJob {
 }
 
 describe("B2B partner ledger helpers", () => {
-  it("normalizes Bangladesh phone formats to the same partner key", () => {
+  it("normalizes Bangladesh phone formats including Bengali numerals to the same partner key", () => {
     expect(normalizePartnerKey("+8801711-223344", "A")).toBe("01711223344");
     expect(normalizePartnerKey("01711 223344", "B")).toBe("01711223344");
+    expect(normalizePartnerKey("০১৭১১-২২৩৩৪৪", "C")).toBe("01711223344");
+    expect(normalizePartnerKey("+৮৮০১৭১১ ২২৩৩৪৪", "D")).toBe("01711223344");
     expect(formatWhatsAppPhoneBD("01711-223344")).toBe("8801711223344");
+    expect(formatWhatsAppPhoneBD("০১৭১১-২২৩৩৪৪")).toBe("8801711223344");
   });
 
   it("groups B2B jobs by partner, ignores Retail jobs, and sorts by highest due", () => {
@@ -69,7 +73,7 @@ describe("B2B partner ledger helpers", () => {
       makeJob({
         id: "MD-1002",
         customer_name: "মালেক টেলিকম",
-        customer_phone: "+8801711-223344",
+        customer_phone: "+৮৮০১৭১১-২২৩৩৪৪",
         service_charge: 2000,
         paid_amount: 1000,
         due_amount: 1000,
@@ -128,5 +132,94 @@ describe("B2B partner ledger helpers", () => {
 
     const url = buildB2BWhatsAppUrl(partner, sampleSettings, "2026-12");
     expect(url.startsWith("https://wa.me/8801711223344?text=")).toBe(true);
+  });
+
+  it("filters by Bengali numerals, seal code, problem, onlyDue, and sorts across all 5 modes", () => {
+    const overview = computeB2BLedger([
+      makeJob({
+        id: "MD-1001",
+        seal_code: "SL-B2B-91",
+        created_at: "2026-12-05T06:00:00.000Z",
+        customer_name: "কদমচাল মোবাইল",
+        customer_phone: "01711-223344",
+        problem: "EMMC Reball",
+        service_charge: 1800,
+        paid_amount: 300,
+        due_amount: 1500,
+      }),
+      makeJob({
+        id: "MD-1002",
+        seal_code: "SL-B2B-92",
+        created_at: "2026-12-20T06:00:00.000Z",
+        customer_name: "ভাই ভাই টেলিকম",
+        customer_phone: "01812-556677",
+        problem: "Display Change",
+        service_charge: 4000,
+        paid_amount: 4000,
+        due_amount: 0,
+      }),
+      makeJob({
+        id: "MD-1003",
+        seal_code: "SL-B2B-93",
+        created_at: "2026-12-18T06:00:00.000Z",
+        customer_name: "ভাই ভাই টেলিকম",
+        customer_phone: "01812-556677",
+        problem: "Network IC",
+        service_charge: 1500,
+        paid_amount: 1500,
+        due_amount: 0,
+      }),
+    ]);
+
+    // Bengali numeral phone search
+    const byBnPhone = filterAndSortB2BPartners(overview.partners, {
+      query: "০১৭১১",
+    });
+    expect(byBnPhone.map((p) => p.shopName)).toEqual(["কদমচাল মোবাইল"]);
+
+    // Bengali numeral job ID search
+    const byBnJobId = filterAndSortB2BPartners(overview.partners, {
+      query: "১০০২",
+    });
+    expect(byBnJobId.map((p) => p.shopName)).toEqual(["ভাই ভাই টেলিকম"]);
+
+    // Seal code & problem search
+    expect(
+      filterAndSortB2BPartners(overview.partners, { query: "SL-B2B-91" }).length
+    ).toBe(1);
+    expect(
+      filterAndSortB2BPartners(overview.partners, { query: "network ic" }).map(
+        (p) => p.shopName
+      )
+    ).toEqual(["ভাই ভাই টেলিকম"]);
+
+    // onlyDue filter
+    expect(
+      filterAndSortB2BPartners(overview.partners, { onlyDue: true }).map(
+        (p) => p.shopName
+      )
+    ).toEqual(["কদমচাল মোবাইল"]);
+
+    // Sort modes
+    expect(
+      filterAndSortB2BPartners(overview.partners, { sortBy: "due_desc" })[0]
+        .shopName
+    ).toBe("কদমচাল মোবাইল");
+    expect(
+      filterAndSortB2BPartners(overview.partners, { sortBy: "recent_desc" })[0]
+        .shopName
+    ).toBe("ভাই ভাই টেলিকম");
+    expect(
+      filterAndSortB2BPartners(overview.partners, { sortBy: "billed_desc" })[0]
+        .shopName
+    ).toBe("ভাই ভাই টেলিকম");
+    expect(
+      filterAndSortB2BPartners(overview.partners, { sortBy: "jobs_desc" })[0]
+        .shopName
+    ).toBe("ভাই ভাই টেলিকম");
+    expect(
+      filterAndSortB2BPartners(overview.partners, { sortBy: "name_asc" })[0]
+        .shopName
+    ).toBe("কদমচাল মোবাইল");
   });
 });

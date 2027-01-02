@@ -1,4 +1,5 @@
 import { formatBDT, toShopDateKey } from "./format";
+import { extractAsciiDigits, normalizeSearchText } from "./textNormalize";
 import { RepairJob, ShopSettings } from "./types";
 
 export interface B2BPartnerSummary {
@@ -26,19 +27,32 @@ export interface B2BOverview {
   partners: B2BPartnerSummary[];
 }
 
+export type B2BPartnerSortKey =
+  | "due_desc"
+  | "recent_desc"
+  | "billed_desc"
+  | "jobs_desc"
+  | "name_asc";
+
+export interface B2BPartnerFilterOptions {
+  query?: string;
+  onlyDue?: boolean;
+  sortBy?: B2BPartnerSortKey;
+}
+
 export function normalizePartnerKey(phone: string, name: string): string {
-  const digits = (phone || "").replace(/\D/g, "");
+  const digits = extractAsciiDigits(phone);
   if (digits.length >= 11 && digits.startsWith("880")) {
     return digits.slice(2);
   }
   if (digits.length >= 4) {
     return digits;
   }
-  return `name:${(name || "unknown").trim().toLowerCase()}`;
+  return `name:${normalizeSearchText(name || "unknown")}`;
 }
 
 export function formatWhatsAppPhoneBD(phone: string): string {
-  const digits = (phone || "").replace(/\D/g, "");
+  const digits = extractAsciiDigits(phone);
   if (!digits) return "";
   if (digits.startsWith("880") && digits.length >= 13) return digits;
   if (digits.startsWith("01") && digits.length === 11) return `88${digits}`;
@@ -146,6 +160,71 @@ export function computeB2BLedger(
     totalB2BDue,
     partners,
   };
+}
+
+export function filterAndSortB2BPartners(
+  partners: B2BPartnerSummary[],
+  options: B2BPartnerFilterOptions = {}
+): B2BPartnerSummary[] {
+  const q = normalizeSearchText(options.query);
+  const qDigits = extractAsciiDigits(options.query);
+  const onlyDue = Boolean(options.onlyDue);
+  const sortBy: B2BPartnerSortKey = options.sortBy ?? "due_desc";
+
+  const filtered = partners.filter((p) => {
+    if (onlyDue && p.totalDue <= 0) return false;
+    if (!q) return true;
+
+    if (normalizeSearchText(p.shopName).includes(q)) return true;
+    if (normalizeSearchText(p.phone).includes(q)) return true;
+    if (qDigits.length >= 2 && extractAsciiDigits(p.phone).includes(qDigits)) {
+      return true;
+    }
+
+    return p.jobs.some(
+      (j) =>
+        normalizeSearchText(j.id).includes(q) ||
+        normalizeSearchText(j.seal_code).includes(q) ||
+        normalizeSearchText(j.device_model).includes(q) ||
+        normalizeSearchText(j.problem).includes(q) ||
+        (qDigits.length >= 3 && extractAsciiDigits(j.imei).includes(qDigits))
+    );
+  });
+
+  return filtered.sort((a, b) => {
+    switch (sortBy) {
+      case "recent_desc":
+        return (
+          b.lastJobAt.localeCompare(a.lastJobAt) ||
+          b.totalDue - a.totalDue ||
+          a.shopName.localeCompare(b.shopName, "bn")
+        );
+      case "billed_desc":
+        return (
+          b.totalBilled - a.totalBilled ||
+          b.totalDue - a.totalDue ||
+          a.shopName.localeCompare(b.shopName, "bn")
+        );
+      case "jobs_desc":
+        return (
+          b.totalJobs - a.totalJobs ||
+          b.totalDue - a.totalDue ||
+          a.shopName.localeCompare(b.shopName, "bn")
+        );
+      case "name_asc":
+        return (
+          a.shopName.localeCompare(b.shopName, "bn") ||
+          b.totalDue - a.totalDue
+        );
+      case "due_desc":
+      default:
+        return (
+          b.totalDue - a.totalDue ||
+          b.lastJobAt.localeCompare(a.lastJobAt) ||
+          a.shopName.localeCompare(b.shopName, "bn")
+        );
+    }
+  });
 }
 
 export function buildB2BWhatsAppReminderText(

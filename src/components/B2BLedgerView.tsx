@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowUpDown,
   Banknote,
   Download,
   FileSpreadsheet,
@@ -14,9 +15,11 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import {
+  B2BPartnerSortKey,
   B2BPartnerSummary,
   buildB2BWhatsAppUrl,
   computeB2BLedger,
+  filterAndSortB2BPartners,
   getAvailableB2BMonths,
 } from "@/lib/b2b";
 import {
@@ -24,10 +27,16 @@ import {
   exportB2BPartnersCsv,
 } from "@/lib/b2bInsights";
 import { formatBDT, todayDateKey, toShopDateKey } from "@/lib/format";
+import {
+  DEFAULT_PAGE_SIZE,
+  PageSizeOption,
+  paginateItems,
+} from "@/lib/pagination";
 import { RepairJob } from "@/lib/types";
 import { evaluateWarranty } from "@/lib/warranty";
 import { JobStatusBadge, WarrantyBadge } from "./StatusBadge";
 import { B2BSettlementModal } from "./B2BSettlementModal";
+import { LedgerPaginationBar } from "./LedgerPaginationBar";
 import { RepairQuotationsModal } from "./RepairQuotationsModal";
 import { computeQuotationSummary, loadRepairQuotations } from "@/lib/repairQuotations";
 
@@ -49,7 +58,17 @@ export function B2BLedgerView({
   const [query, setQuery] = useState("");
   const [monthFilter, setMonthFilter] = useState<string>("ALL");
   const [onlyDue, setOnlyDue] = useState(false);
+  const [sortBy, setSortBy] = useState<B2BPartnerSortKey>("due_desc");
+  const [partnerPage, setPartnerPage] = useState(1);
+  const [partnerPageSize, setPartnerPageSize] =
+    useState<PageSizeOption>(DEFAULT_PAGE_SIZE);
+
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [onlyDueJobs, setOnlyDueJobs] = useState(false);
+  const [jobPage, setJobPage] = useState(1);
+  const [jobPageSize, setJobPageSize] =
+    useState<PageSizeOption>(DEFAULT_PAGE_SIZE);
+
   const [settlementPartnerKey, setSettlementPartnerKey] = useState<string | null>(null);
   const [quotationsOpen, setQuotationsOpen] = useState(false);
   const [pendingQuoteCount, setPendingQuoteCount] = useState(0);
@@ -68,22 +87,24 @@ export function B2BLedgerView({
     [overview.partners]
   );
 
-  const filteredPartners = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return overview.partners.filter((p) => {
-      if (onlyDue && p.totalDue <= 0) return false;
-      if (!q) return true;
-      return (
-        p.shopName.toLowerCase().includes(q) ||
-        p.phone.toLowerCase().includes(q) ||
-        p.jobs.some(
-          (j) =>
-            j.id.toLowerCase().includes(q) ||
-            j.device_model.toLowerCase().includes(q)
-        )
-      );
-    });
-  }, [overview.partners, query, onlyDue]);
+  const filteredPartners = useMemo(
+    () =>
+      filterAndSortB2BPartners(overview.partners, {
+        query,
+        onlyDue,
+        sortBy,
+      }),
+    [overview.partners, query, onlyDue, sortBy]
+  );
+
+  useEffect(() => {
+    setPartnerPage(1);
+  }, [query, monthFilter, onlyDue, sortBy]);
+
+  const paginatedPartners = useMemo(
+    () => paginateItems(filteredPartners, partnerPage, partnerPageSize),
+    [filteredPartners, partnerPage, partnerPageSize]
+  );
 
   const activePartner = useMemo(() => {
     if (filteredPartners.length === 0) return null;
@@ -93,6 +114,21 @@ export function B2BLedgerView({
     }
     return filteredPartners[0];
   }, [filteredPartners, selectedKey]);
+
+  const visiblePartnerJobs = useMemo(() => {
+    if (!activePartner) return [];
+    if (!onlyDueJobs) return activePartner.jobs;
+    return activePartner.jobs.filter((j) => j.due_amount > 0);
+  }, [activePartner, onlyDueJobs]);
+
+  useEffect(() => {
+    setJobPage(1);
+  }, [activePartner?.key, monthFilter, onlyDueJobs]);
+
+  const paginatedJobs = useMemo(
+    () => paginateItems(visiblePartnerJobs, jobPage, jobPageSize),
+    [visiblePartnerJobs, jobPage, jobPageSize]
+  );
 
   const settlementPartner = useMemo(() => {
     if (!settlementPartnerKey) return null;
@@ -264,12 +300,13 @@ export function B2BLedgerView({
             <input
               type="text"
               className="ledger-input pl-8 text-xs"
-              placeholder="পার্টনার দোকানের নাম, ফোন বা Job ID দিয়ে খুঁজুন..."
+              placeholder="দোকান, ফোন, Job ID, Seal বা মডেল খুঁজুন (বাংলা/ইংরেজি সংখ্যা)..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
           <select
+            aria-label="মাস নির্বাচন করুন"
             className="ledger-select text-xs num"
             value={monthFilter}
             onChange={(e) => setMonthFilter(e.target.value)}
@@ -281,6 +318,21 @@ export function B2BLedgerView({
               </option>
             ))}
           </select>
+          <div className="inline-flex items-center gap-1.5">
+            <ArrowUpDown className="w-3.5 h-3.5 text-[#4b5563] shrink-0" />
+            <select
+              aria-label="পার্টনার সর্ট অর্ডার"
+              className="ledger-select text-xs"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as B2BPartnerSortKey)}
+            >
+              <option value="due_desc">বেশি বাকি আগে</option>
+              <option value="recent_desc">সাম্প্রতিক জব আগে</option>
+              <option value="billed_desc">বেশি বিল আগে</option>
+              <option value="jobs_desc">বেশি জব আগে</option>
+              <option value="name_asc">নাম অনুযায়ী (ক-হ)</option>
+            </select>
+          </div>
           <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#d1d5db] rounded-[4px] bg-[#f9fafb] cursor-pointer">
             <input
               type="checkbox"
@@ -306,7 +358,7 @@ export function B2BLedgerView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e5e7eb]">
-              {filteredPartners.length === 0 ? (
+              {paginatedPartners.items.length === 0 ? (
                 <tr>
                   <td
                     colSpan={7}
@@ -316,7 +368,7 @@ export function B2BLedgerView({
                   </td>
                 </tr>
               ) : (
-                filteredPartners.map((partner) => {
+                paginatedPartners.items.map((partner) => {
                   const isSelected = activePartner?.key === partner.key;
                   const waUrl = buildB2BWhatsAppUrl(
                     partner,
@@ -439,157 +491,212 @@ export function B2BLedgerView({
         </div>
       </section>
 
+      <LedgerPaginationBar
+        page={paginatedPartners.page}
+        totalPages={paginatedPartners.totalPages}
+        totalItems={paginatedPartners.totalItems}
+        startIndex={paginatedPartners.startIndex}
+        endIndex={paginatedPartners.endIndex}
+        pageSize={partnerPageSize}
+        itemLabel="পার্টনার"
+        onPageChange={setPartnerPage}
+        onPageSizeChange={(nextSize) => {
+          setPartnerPageSize(nextSize);
+          setPartnerPage(1);
+        }}
+      />
+
       {/* Selected Partner Job History */}
       {activePartner && (
-        <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
-          <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-bold text-[#111827]">
-                {activePartner.shopName} — জব হিস্ট্রি ({activePartner.totalJobs}টি)
-              </h3>
-              <p className="text-[11px] text-[#4b5563] num">
-                ফোন: {activePartner.phone} · মোট বিল:{" "}
-                {formatBDT(activePartner.totalBilled)} · বাকি:{" "}
-                <strong
-                  className={
-                    activePartner.totalDue > 0
-                      ? "text-[#b45309]"
-                      : "text-[#15803d]"
-                  }
-                >
-                  {formatBDT(activePartner.totalDue)}
-                </strong>
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {activePartner.totalDue > 0 && (
+        <>
+          <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
+            <div className="border-b border-[#d1d5db] bg-[#f9fafb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold text-[#111827]">
+                  {activePartner.shopName} — জব হিস্ট্রি ({visiblePartnerJobs.length}টি
+                  {onlyDueJobs ? ` / মোট ${activePartner.totalJobs}টি` : ""})
+                </h3>
+                <p className="text-[11px] text-[#4b5563] num">
+                  ফোন: {activePartner.phone} · মোট বিল:{" "}
+                  {formatBDT(activePartner.totalBilled)} · বাকি:{" "}
+                  <strong
+                    className={
+                      activePartner.totalDue > 0
+                        ? "text-[#b45309]"
+                        : "text-[#15803d]"
+                    }
+                  >
+                    {formatBDT(activePartner.totalDue)}
+                  </strong>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {activePartner.totalDue > 0 && (
+                  <label className="inline-flex items-center gap-1.5 px-2 py-1 border border-[#d1d5db] rounded-[4px] bg-white cursor-pointer text-[11px]">
+                    <input
+                      type="checkbox"
+                      checked={onlyDueJobs}
+                      onChange={(e) => setOnlyDueJobs(e.target.checked)}
+                      className="accent-[#0f766e]"
+                    />
+                    <span className="font-medium text-[#111827]">শুধু বাকি জব</span>
+                  </label>
+                )}
+                {activePartner.totalDue > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSettlementPartnerKey(activePartner.key)}
+                    className="ledger-btn-secondary text-xs py-1 border-[#0f766e] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1]"
+                    id="b2b-bulk-settle-btn"
+                  >
+                    <Banknote className="w-3.5 h-3.5" />
+                    বাল্ক বকেয়া জমা
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setSettlementPartnerKey(activePartner.key)}
-                  className="ledger-btn-secondary text-xs py-1 border-[#0f766e] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1]"
-                  id="b2b-bulk-settle-btn"
+                  onClick={() => onOpenStatement(activePartner, monthFilter)}
+                  className="ledger-btn-primary text-xs py-1"
                 >
-                  <Banknote className="w-3.5 h-3.5" />
-                  বাল্ক বকেয়া জমা
+                  <Printer className="w-3.5 h-3.5" />
+                  মাসিক স্টেটমেন্ট প্রিন্ট
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onOpenStatement(activePartner, monthFilter)}
-                className="ledger-btn-primary text-xs py-1"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                মাসিক স্টেটমেন্ট প্রিন্ট
-              </button>
-              <a
-                href={buildB2BWhatsAppUrl(activePartner, settings, monthFilter)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ledger-btn-secondary text-xs py-1"
-              >
-                <MessageCircle className="w-3.5 h-3.5 text-[#15803d]" />
-                বকেয়া রিমাইন্ডার
-              </a>
+                <a
+                  href={buildB2BWhatsAppUrl(activePartner, settings, monthFilter)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ledger-btn-secondary text-xs py-1"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 text-[#15803d]" />
+                  বকেয়া রিমাইন্ডার
+                </a>
+              </div>
             </div>
-          </div>
 
-          <div className="overflow-x-auto ledger-scroll">
-            <table className="w-full text-left border-collapse text-xs min-w-[740px]">
-              <thead>
-                <tr className="bg-[#f9fafb] border-b border-[#d1d5db] text-[11px] text-[#4b5563] font-semibold">
-                  <th className="py-2 px-3">Job / Seal</th>
-                  <th className="py-2 px-3">তারিখ</th>
-                  <th className="py-2 px-3">মডেল ও সমস্যা</th>
-                  <th className="py-2 px-3">স্ট্যাটাস / ওয়ারেন্টি</th>
-                  <th className="py-2 px-3 text-right">বিল</th>
-                  <th className="py-2 px-3 text-right">জমা</th>
-                  <th className="py-2 px-3 text-right">বাকি</th>
-                  <th className="py-2 px-3 text-right">অ্যাকশন</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#e5e7eb]">
-                {activePartner.jobs.map((job) => {
-                  const warranty = evaluateWarranty(job);
-                  return (
-                    <tr
-                      key={job.id}
-                      onClick={() => onEditJob(job)}
-                      className="hover:bg-[#f9fafb] cursor-pointer"
-                    >
-                      <td className="py-2 px-3">
-                        <div className="font-mono font-semibold text-[#0f766e]">
-                          {job.id}
-                        </div>
-                        <div className="font-mono text-[10px] text-[#4b5563]">
-                          Seal: {job.seal_code || job.id}
-                        </div>
-                      </td>
-                      <td className="py-2 px-3 num text-[#4b5563] whitespace-nowrap">
-                        {toShopDateKey(job.created_at)}
-                      </td>
-                      <td className="py-2 px-3">
-                        <div className="font-medium text-[#111827]">
-                          {job.device_model}
-                        </div>
-                        <div className="text-[11px] text-[#4b5563]">
-                          {job.problem}
-                        </div>
-                      </td>
-                      <td className="py-2 px-3">
-                        <div className="flex flex-wrap items-center gap-1">
-                          <JobStatusBadge status={job.status} />
-                          <WarrantyBadge evaluation={warranty} />
-                        </div>
-                      </td>
-                      <td className="py-2 px-3 text-right num font-medium text-[#111827] whitespace-nowrap">
-                        {formatBDT(job.service_charge)}
-                      </td>
-                      <td className="py-2 px-3 text-right num text-[#15803d] whitespace-nowrap">
-                        {formatBDT(job.paid_amount)}
-                      </td>
+            <div className="overflow-x-auto ledger-scroll">
+              <table className="w-full text-left border-collapse text-xs min-w-[740px]">
+                <thead>
+                  <tr className="bg-[#f9fafb] border-b border-[#d1d5db] text-[11px] text-[#4b5563] font-semibold">
+                    <th className="py-2 px-3">Job / Seal</th>
+                    <th className="py-2 px-3">তারিখ</th>
+                    <th className="py-2 px-3">মডেল ও সমস্যা</th>
+                    <th className="py-2 px-3">স্ট্যাটাস / ওয়ারেন্টি</th>
+                    <th className="py-2 px-3 text-right">বিল</th>
+                    <th className="py-2 px-3 text-right">জমা</th>
+                    <th className="py-2 px-3 text-right">বাকি</th>
+                    <th className="py-2 px-3 text-right">অ্যাকশন</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e7eb]">
+                  {paginatedJobs.items.length === 0 ? (
+                    <tr>
                       <td
-                        className={`py-2 px-3 text-right num font-semibold whitespace-nowrap ${
-                          job.due_amount > 0
-                            ? "text-[#b45309]"
-                            : "text-[#15803d]"
-                        }`}
+                        colSpan={8}
+                        className="py-6 text-center text-[#4b5563] text-xs"
                       >
-                        {formatBDT(job.due_amount)}
-                      </td>
-                      <td
-                        className="py-2 px-3 text-right whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="inline-flex items-center gap-1">
-                          {job.due_amount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => onCollectDue(job)}
-                              className="inline-flex items-center gap-1 rounded-[4px] border border-[#fde68a] bg-[#fffbeb] px-2 py-1 text-[11px] font-semibold text-[#b45309] hover:bg-[#fef3c7] cursor-pointer"
-                              title="বাকি টাকা আদায় করুন"
-                            >
-                              <Banknote className="w-3 h-3" />
-                              আদায়
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onOpenReceipt(job)}
-                            className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-white px-2 py-1 text-[11px] text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
-                            title="রিসিপ্ট দেখুন"
-                          >
-                            <ReceiptText className="w-3 h-3" />
-                            রিসিপ্ট
-                          </button>
-                        </div>
+                        এই ফিল্টারে কোনো জব পাওয়া যায়নি।
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                  ) : (
+                    paginatedJobs.items.map((job) => {
+                      const warranty = evaluateWarranty(job);
+                      return (
+                        <tr
+                          key={job.id}
+                          onClick={() => onEditJob(job)}
+                          className="hover:bg-[#f9fafb] cursor-pointer"
+                        >
+                          <td className="py-2 px-3">
+                            <div className="font-mono font-semibold text-[#0f766e]">
+                              {job.id}
+                            </div>
+                            <div className="font-mono text-[10px] text-[#4b5563]">
+                              Seal: {job.seal_code || job.id}
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 num text-[#4b5563] whitespace-nowrap">
+                            {toShopDateKey(job.created_at)}
+                          </td>
+                          <td className="py-2 px-3">
+                            <div className="font-medium text-[#111827]">
+                              {job.device_model}
+                            </div>
+                            <div className="text-[11px] text-[#4b5563]">
+                              {job.problem}
+                            </div>
+                          </td>
+                          <td className="py-2 px-3">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <JobStatusBadge status={job.status} />
+                              <WarrantyBadge evaluation={warranty} />
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 text-right num font-medium text-[#111827] whitespace-nowrap">
+                            {formatBDT(job.service_charge)}
+                          </td>
+                          <td className="py-2 px-3 text-right num text-[#15803d] whitespace-nowrap">
+                            {formatBDT(job.paid_amount)}
+                          </td>
+                          <td
+                            className={`py-2 px-3 text-right num font-semibold whitespace-nowrap ${
+                              job.due_amount > 0
+                                ? "text-[#b45309]"
+                                : "text-[#15803d]"
+                            }`}
+                          >
+                            {formatBDT(job.due_amount)}
+                          </td>
+                          <td
+                            className="py-2 px-3 text-right whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="inline-flex items-center gap-1">
+                              {job.due_amount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onCollectDue(job)}
+                                  className="inline-flex items-center gap-1 rounded-[4px] border border-[#fde68a] bg-[#fffbeb] px-2 py-1 text-[11px] font-semibold text-[#b45309] hover:bg-[#fef3c7] cursor-pointer"
+                                  title="বাকি টাকা আদায় করুন"
+                                >
+                                  <Banknote className="w-3 h-3" />
+                                  আদায়
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onOpenReceipt(job)}
+                                className="inline-flex items-center gap-1 rounded-[4px] border border-[#d1d5db] bg-white px-2 py-1 text-[11px] text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
+                                title="রিসিপ্ট দেখুন"
+                              >
+                                <ReceiptText className="w-3 h-3" />
+                                রিসিপ্ট
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <LedgerPaginationBar
+            page={paginatedJobs.page}
+            totalPages={paginatedJobs.totalPages}
+            totalItems={paginatedJobs.totalItems}
+            startIndex={paginatedJobs.startIndex}
+            endIndex={paginatedJobs.endIndex}
+            pageSize={jobPageSize}
+            itemLabel="জব"
+            onPageChange={setJobPage}
+            onPageSizeChange={(nextSize) => {
+              setJobPageSize(nextSize);
+              setJobPage(1);
+            }}
+          />
+        </>
       )}
 
       <B2BSettlementModal
