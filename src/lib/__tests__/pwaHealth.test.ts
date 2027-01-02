@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildHealthPayload, shouldCachePath } from "../pwaHealth";
+import {
+  VPS_DIAGNOSTICS_CMD,
+  VPS_PERMISSION_FIX_CMD,
+  buildHealthPayload,
+  formatUptimeBn,
+  shouldCachePath,
+  summarizeHealthDiagnostics,
+} from "../pwaHealth";
 
 describe("pwaHealth helpers", () => {
   it("never caches /api/* paths and allows static shell assets", () => {
@@ -43,5 +50,45 @@ describe("pwaHealth helpers", () => {
     expect(readOnly.status).toBe("degraded");
     expect(readOnly.dbReadable).toBe(true);
     expect(readOnly.dbWritable).toBe(false);
+  });
+
+  it("formats uptime seconds into compact Bengali durations", () => {
+    expect(formatUptimeBn(-10)).toBe("0 সে.");
+    expect(formatUptimeBn(42)).toBe("42 সে.");
+    expect(formatUptimeBn(125)).toBe("2 মি. 5 সে.");
+    expect(formatUptimeBn(3665)).toBe("1 ঘণ্টা 1 মি.");
+    expect(formatUptimeBn(90061)).toBe("1 দিন 1 ঘণ্টা 1 মি.");
+  });
+
+  it("summarizes /api/health diagnostics across healthy, EACCES, degraded, and unreachable states", () => {
+    const healthy = summarizeHealthDiagnostics(
+      buildHealthPayload(true, 7260, "2027-01-02T02:00:00.000Z", true),
+      200,
+      null
+    );
+    expect(healthy.severity).toBe("healthy");
+    expect(healthy.fixCommand).toBeNull();
+    expect(healthy.uptimeLabelBn).toBe("2 ঘণ্টা 1 মি.");
+
+    const permErr = summarizeHealthDiagnostics(
+      buildHealthPayload(true, 180, "2027-01-02T02:00:00.000Z", false),
+      503,
+      null
+    );
+    expect(permErr.severity).toBe("permission_error");
+    expect(permErr.fixCommand).toBe(VPS_PERMISSION_FIX_CMD);
+
+    const degraded = summarizeHealthDiagnostics(
+      buildHealthPayload(false, 60, "2027-01-02T02:00:00.000Z", false),
+      503,
+      null
+    );
+    expect(degraded.severity).toBe("degraded");
+    expect(degraded.fixCommand).toBe(VPS_DIAGNOSTICS_CMD);
+
+    const offline = summarizeHealthDiagnostics(null, null, "Network offline");
+    expect(offline.severity).toBe("unreachable");
+    expect(offline.fixCommand).toBe(VPS_DIAGNOSTICS_CMD);
+    expect(offline.uptimeLabelBn).toBe("—");
   });
 });

@@ -47,6 +47,7 @@ import { todayDateKey } from "@/lib/format";
 import { WHATSAPP_TEMPLATE_PLACEHOLDERS } from "@/lib/receiptTemplates";
 import { runDataHealthAudit } from "@/lib/dataHealthAudit";
 import { WorkshopAssetsPanel } from "./WorkshopAssetsPanel";
+import { VpsHealthPanel } from "./VpsHealthPanel";
 import {
   DEFAULT_SHOP_MAP_URL,
   DEFAULT_WHATSAPP_RECEIPT_TEMPLATE,
@@ -981,6 +982,9 @@ export function SettingsBackupView() {
           </div>
         </form>
       </section>
+
+      {/* Live VPS Server & DB Write-Permission Monitor */}
+      <VpsHealthPanel />
 
       {/* Ubuntu VPS Server Snapshots & Storage Health */}
       <section className="bg-white border border-[#d1d5db] rounded-[6px] overflow-hidden">
