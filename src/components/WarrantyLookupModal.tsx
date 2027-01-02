@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { formatDateTime } from "@/lib/format";
+import { normalizeSearchText } from "@/lib/textNormalize";
 import { sanitizePhotoUrl } from "@/lib/photoEvidence";
 import { RepairJob } from "@/lib/types";
 import {
@@ -63,13 +64,13 @@ export function WarrantyLookupModal({
   );
 
   const exactVerifyItem = useMemo<WarrantyRegisterItem | null>(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalizeSearchText(query);
     if (!q) return null;
     const exact = summary.items.find(
       (i) =>
-        i.sealCode.toLowerCase() === q ||
-        i.job.id.toLowerCase() === q ||
-        (i.job.imei && i.job.imei.toLowerCase() === q)
+        normalizeSearchText(i.sealCode) === q ||
+        normalizeSearchText(i.job.id) === q ||
+        (i.job.imei && normalizeSearchText(i.job.imei) === q)
     );
     if (exact) return exact;
     if (filteredItems.length === 1) return filteredItems[0];

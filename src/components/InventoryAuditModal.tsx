@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { formatBDT, todayDateKey } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import {
   buildStockTakeCsv,
   computeStockTakeReport,
@@ -72,7 +73,6 @@ export function InventoryAuditModal({
   );
 
   const visibleRows = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return report.rows.filter((row) => {
       if (categoryFilter !== "ALL" && row.part.category !== categoryFilter) {
         return false;
@@ -80,11 +80,9 @@ export function InventoryAuditModal({
       if (onlyVariances && row.delta === 0) {
         return false;
       }
-      if (!q) return true;
-      return (
-        row.part.part_name.toLowerCase().includes(q) ||
-        row.part.model_compatibility.toLowerCase().includes(q) ||
-        row.part.id.toLowerCase().includes(q)
+      return matchesNormalizedSearch(
+        [row.part.part_name, row.part.model_compatibility, row.part.id],
+        query
       );
     });
   }, [report.rows, query, categoryFilter, onlyVariances]);

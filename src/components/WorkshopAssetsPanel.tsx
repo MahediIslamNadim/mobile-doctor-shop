@@ -15,6 +15,7 @@ import {
 import { useLedger } from "@/context/LedgerContext";
 import { triggerFileDownload } from "@/lib/backup";
 import { formatBDT, todayDateKey } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import {
   ASSET_CATEGORIES,
   ASSET_CATEGORY_LABELS,
@@ -73,16 +74,12 @@ export function WorkshopAssetsPanel() {
   );
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return assets.filter((a) => {
       if (categoryFilter !== "ALL" && a.category !== categoryFilter) return false;
       if (statusFilter !== "ALL" && a.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        a.id.toLowerCase().includes(q) ||
-        a.name.toLowerCase().includes(q) ||
-        a.brandModel.toLowerCase().includes(q) ||
-        a.notes.toLowerCase().includes(q)
+      return matchesNormalizedSearch(
+        [a.id, a.name, a.brandModel, a.notes],
+        query
       );
     });
   }, [assets, query, categoryFilter, statusFilter]);

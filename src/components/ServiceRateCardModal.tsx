@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useLedger } from "@/context/LedgerContext";
 import { formatBDT, todayDateKey } from "@/lib/format";
+import { matchesNormalizedSearch } from "@/lib/textNormalize";
 import {
   buildRateCardCsv,
   buildRateCardShareText,
@@ -46,12 +47,8 @@ export function ServiceRateCardModal({
   );
 
   const filteredRows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return report.rows;
-    return report.rows.filter(
-      (row) =>
-        row.serviceName.toLowerCase().includes(q) ||
-        row.topModels.some((m) => m.toLowerCase().includes(q))
+    return report.rows.filter((row) =>
+      matchesNormalizedSearch([row.serviceName, ...row.topModels], query)
     );
   }, [report.rows, query]);
 
