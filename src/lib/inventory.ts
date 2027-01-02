@@ -1,4 +1,13 @@
+import { normalizeBengaliDigits } from "./textNormalize";
 import { InventoryPart, PartCategory } from "./types";
+
+export type InventorySortKey =
+  | "updated_desc"
+  | "stock_asc"
+  | "stock_desc"
+  | "value_desc"
+  | "price_desc"
+  | "name_asc";
 
 export interface InventorySummary {
   totalSkus: number;
@@ -87,16 +96,71 @@ export function filterInventoryParts(
   category: PartCategory | "ALL" = "ALL",
   onlyLowStock = false
 ): InventoryPart[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeBengaliDigits(query).trim().toLowerCase();
   return parts.filter((p) => {
     if (category !== "ALL" && p.category !== category) return false;
     if (onlyLowStock && !isLowStock(p)) return false;
     if (!q) return true;
+    const idNorm = normalizeBengaliDigits(p.id).toLowerCase();
+    const nameNorm = normalizeBengaliDigits(p.part_name).toLowerCase();
+    const modelNorm = normalizeBengaliDigits(p.model_compatibility).toLowerCase();
+    const notesNorm = normalizeBengaliDigits(p.notes || "").toLowerCase();
     return (
-      p.id.toLowerCase().includes(q) ||
-      p.part_name.toLowerCase().includes(q) ||
-      p.model_compatibility.toLowerCase().includes(q) ||
-      (p.notes || "").toLowerCase().includes(q)
+      idNorm.includes(q) ||
+      nameNorm.includes(q) ||
+      modelNorm.includes(q) ||
+      notesNorm.includes(q)
     );
   });
+}
+
+export function sortInventoryParts(
+  parts: InventoryPart[],
+  sortBy: InventorySortKey = "updated_desc"
+): InventoryPart[] {
+  const copy = [...parts];
+  copy.sort((a, b) => {
+    switch (sortBy) {
+      case "stock_asc":
+        return (
+          a.qty_in_stock - b.qty_in_stock ||
+          a.part_name.localeCompare(b.part_name)
+        );
+      case "stock_desc":
+        return (
+          b.qty_in_stock - a.qty_in_stock ||
+          a.part_name.localeCompare(b.part_name)
+        );
+      case "value_desc": {
+        const valA = Math.max(0, a.qty_in_stock) * Math.max(0, a.unit_buy_price);
+        const valB = Math.max(0, b.qty_in_stock) * Math.max(0, b.unit_buy_price);
+        return valB - valA || a.part_name.localeCompare(b.part_name);
+      }
+      case "price_desc":
+        return (
+          b.unit_buy_price - a.unit_buy_price ||
+          a.part_name.localeCompare(b.part_name)
+        );
+      case "name_asc":
+        return a.part_name.localeCompare(b.part_name) || a.id.localeCompare(b.id);
+      case "updated_desc":
+      default:
+        return (
+          (b.updated_at || "").localeCompare(a.updated_at || "") ||
+          a.id.localeCompare(b.id)
+        );
+    }
+  });
+  return copy;
+}
+
+export function filterAndSortInventoryParts(
+  parts: InventoryPart[],
+  query: string,
+  category: PartCategory | "ALL" = "ALL",
+  onlyLowStock = false,
+  sortBy: InventorySortKey = "updated_desc"
+): InventoryPart[] {
+  const filtered = filterInventoryParts(parts, query, category, onlyLowStock);
+  return sortInventoryParts(filtered, sortBy);
 }

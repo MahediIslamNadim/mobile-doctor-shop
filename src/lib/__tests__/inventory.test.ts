@@ -3,9 +3,11 @@ import {
   adjustPartStock,
   computeInventorySummary,
   deductPartStock,
+  filterAndSortInventoryParts,
   filterInventoryParts,
   isLowStock,
   isOutOfStock,
+  sortInventoryParts,
 } from "../inventory";
 import { InventoryPart } from "../types";
 
@@ -28,7 +30,7 @@ const sampleParts: InventoryPart[] = [
     qty_in_stock: 0,
     unit_buy_price: 220,
     low_stock_threshold: 3,
-    updated_at: "2026-12-29T00:00:00Z",
+    updated_at: "2026-12-30T00:00:00Z",
   },
   {
     id: "PT-103",
@@ -38,7 +40,7 @@ const sampleParts: InventoryPart[] = [
     qty_in_stock: 8,
     unit_buy_price: 180,
     low_stock_threshold: 2,
-    updated_at: "2026-12-29T00:00:00Z",
+    updated_at: "2026-12-28T00:00:00Z",
   },
 ];
 
@@ -70,9 +72,59 @@ describe("inventory helpers", () => {
     expect(afterRestock[0].qty_in_stock).toBe(4);
   });
 
-  it("filters by search query, category, and low-stock toggle", () => {
+  it("filters by search query (including Bengali numerals), category, and low-stock toggle", () => {
     expect(filterInventoryParts(sampleParts, "pmi632")).toHaveLength(1);
+    expect(filterInventoryParts(sampleParts, "১০১").map((p) => p.id)).toEqual(["PT-101"]);
+    expect(filterInventoryParts(sampleParts, "১১").map((p) => p.id)).toEqual(["PT-101"]);
     expect(filterInventoryParts(sampleParts, "", "charging")).toHaveLength(1);
     expect(filterInventoryParts(sampleParts, "", "ALL", true)).toHaveLength(2);
+  });
+
+  it("sorts inventory parts across all sort modes without mutating input", () => {
+    const originalOrder = sampleParts.map((p) => p.id);
+
+    expect(sortInventoryParts(sampleParts, "updated_desc").map((p) => p.id)).toEqual([
+      "PT-102",
+      "PT-101",
+      "PT-103",
+    ]);
+    expect(sortInventoryParts(sampleParts, "stock_asc").map((p) => p.id)).toEqual([
+      "PT-102",
+      "PT-101",
+      "PT-103",
+    ]);
+    expect(sortInventoryParts(sampleParts, "stock_desc").map((p) => p.id)).toEqual([
+      "PT-103",
+      "PT-101",
+      "PT-102",
+    ]);
+    // Value: PT-101 (3300), PT-103 (1440), PT-102 (0)
+    expect(sortInventoryParts(sampleParts, "value_desc").map((p) => p.id)).toEqual([
+      "PT-101",
+      "PT-103",
+      "PT-102",
+    ]);
+    // Unit price: PT-101 (1650), PT-102 (220), PT-103 (180)
+    expect(sortInventoryParts(sampleParts, "price_desc").map((p) => p.id)).toEqual([
+      "PT-101",
+      "PT-102",
+      "PT-103",
+    ]);
+    expect(sortInventoryParts(sampleParts, "name_asc").map((p) => p.id)).toEqual([
+      "PT-102",
+      "PT-101",
+      "PT-103",
+    ]);
+
+    expect(sampleParts.map((p) => p.id)).toEqual(originalOrder);
+
+    const combined = filterAndSortInventoryParts(
+      sampleParts,
+      "",
+      "ALL",
+      true,
+      "price_desc"
+    );
+    expect(combined.map((p) => p.id)).toEqual(["PT-101", "PT-102"]);
   });
 });

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowUpDown,
   Archive,
   Building2,
   ClipboardCheck,
@@ -29,11 +30,18 @@ import { InventoryPartInput, useLedger } from "@/context/LedgerContext";
 import { buildInventoryCsv, triggerFileDownload } from "@/lib/backup";
 import { formatBDT, todayDateKey, toShopDateKey } from "@/lib/format";
 import {
+  InventorySortKey,
   computeInventorySummary,
-  filterInventoryParts,
+  filterAndSortInventoryParts,
   isLowStock,
   isOutOfStock,
 } from "@/lib/inventory";
+import {
+  DEFAULT_PAGE_SIZE,
+  PageSizeOption,
+  paginateItems,
+} from "@/lib/pagination";
+import { LedgerPaginationBar } from "./LedgerPaginationBar";
 import { computeInventoryValuation } from "@/lib/inventoryValuation";
 import { computePartsVelocityReport } from "@/lib/partsVelocity";
 import { RestockOrderModal } from "./RestockOrderModal";
@@ -69,6 +77,9 @@ export function InventoryView() {
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<PartCategory | "ALL">("ALL");
   const [onlyLowStock, setOnlyLowStock] = useState(false);
+  const [sortBy, setSortBy] = useState<InventorySortKey>("updated_desc");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>(DEFAULT_PAGE_SIZE);
   const [restockModalOpen, setRestockModalOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [suppliersModalOpen, setSuppliersModalOpen] = useState(false);
@@ -120,8 +131,23 @@ export function InventoryView() {
 
   const filtered = useMemo(
     () =>
-      filterInventoryParts(inventoryParts, query, categoryFilter, onlyLowStock),
-    [inventoryParts, query, categoryFilter, onlyLowStock]
+      filterAndSortInventoryParts(
+        inventoryParts,
+        query,
+        categoryFilter,
+        onlyLowStock,
+        sortBy
+      ),
+    [inventoryParts, query, categoryFilter, onlyLowStock, sortBy]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, categoryFilter, onlyLowStock, sortBy]);
+
+  const paginated = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize]
   );
 
   const openNewModal = () => {
@@ -454,6 +480,23 @@ export function InventoryView() {
               </option>
             ))}
           </select>
+          <div className="inline-flex items-center gap-1">
+            <ArrowUpDown className="w-3.5 h-3.5 text-[#4b5563]" />
+            <select
+              id="inventory-sort-select"
+              aria-label="পার্টস সাজানোর ক্রম"
+              className="ledger-select text-xs"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as InventorySortKey)}
+            >
+              <option value="updated_desc">সর্বশেষ আপডেট</option>
+              <option value="stock_asc">কম স্টক আগে</option>
+              <option value="stock_desc">বেশি স্টক আগে</option>
+              <option value="value_desc">সর্বোচ্চ স্টক মূল্য</option>
+              <option value="price_desc">সর্বোচ্চ ক্রয়মূল্য</option>
+              <option value="name_asc">নাম (A–Z)</option>
+            </select>
+          </div>
           <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#d1d5db] rounded-[4px] bg-[#f9fafb] cursor-pointer">
             <input
               type="checkbox"
@@ -490,7 +533,7 @@ export function InventoryView() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((part) => {
+                paginated.items.map((part) => {
                   const out = isOutOfStock(part);
                   const low = isLowStock(part);
                   return (
@@ -597,6 +640,21 @@ export function InventoryView() {
           </table>
         </div>
       </section>
+
+      <LedgerPaginationBar
+        page={paginated.page}
+        totalPages={paginated.totalPages}
+        totalItems={paginated.totalItems}
+        startIndex={paginated.startIndex}
+        endIndex={paginated.endIndex}
+        pageSize={pageSize}
+        itemLabel="পার্টস"
+        onPageChange={setPage}
+        onPageSizeChange={(next) => {
+          setPageSize(next);
+          setPage(1);
+        }}
+      />
 
       {/* Add / Edit Part Modal */}
       {/* Category Stock Valuation & Top Capital-Tied Parts */}
