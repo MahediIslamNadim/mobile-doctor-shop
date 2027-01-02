@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { todayDateKey } from "./format";
 
 export type RmaDefectReason =
@@ -241,7 +242,7 @@ export function buildSupplierRmaWhatsAppUrl(
   entry: PartsRmaEntry,
   shopName = "Mobile Doctor"
 ): string | null {
-  const digits = entry.supplier_phone.replace(/\D/g, "");
+  const digits = extractAsciiDigits(entry.supplier_phone);
   if (digits.length < 10) return null;
   const intl = digits.startsWith("880")
     ? digits

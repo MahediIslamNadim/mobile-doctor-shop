@@ -3,7 +3,18 @@ import { computeCustomerRetentionReport } from "../customerRetention";
 import { runDataHealthAudit } from "../dataHealthAudit";
 import { computeFollowUpQueue, normalizeBangladeshPhone } from "../followUpQueue";
 import { buildIntakeWhatsAppUrl, IntakeShopContact } from "../intakeToken";
+import {
+  buildSupplierRmaWhatsAppUrl,
+  createPartsRmaEntry,
+} from "../partsRma";
+import { normalizeBdPhoneForWhatsApp as normalizeQcPhone } from "../qcChecklist";
 import { computeRepairQualityAudit } from "../qualityAudit";
+import {
+  buildQuotationWhatsAppUrl,
+  createRepairQuotation,
+} from "../repairQuotations";
+import { normalizeBdWhatsAppPhone } from "../specialOrders";
+import { normalizeBdPhoneForWhatsApp as normalizeSupplierPhone } from "../suppliers";
 import { DEFAULT_WARRANTY_CONDITION, RepairJob } from "../types";
 
 const SHOP_CONTACT: IntakeShopContact = {
@@ -40,10 +51,13 @@ function makeJob(overrides: Partial<RepairJob>): RepairJob {
   };
 }
 
-describe("Bengali numeral phone normalization across core customer & audit modules", () => {
-  it("normalizes Bengali mobile numbers for WhatsApp and tel: links in followUpQueue and intakeToken", () => {
+describe("Bengali numeral phone normalization across all shop modules", () => {
+  it("normalizes Bengali mobile numbers for WhatsApp and tel: links in followUpQueue, intakeToken, qcChecklist, specialOrders, and suppliers", () => {
     expect(normalizeBangladeshPhone("০১৭১১-২২৩৩৪৪")).toBe("8801711223344");
     expect(normalizeBangladeshPhone("+৮৮০১৭১১ ২২৩৩৪৪")).toBe("8801711223344");
+    expect(normalizeQcPhone("০১৭১১-২২৩৩৪৪")).toBe("8801711223344");
+    expect(normalizeBdWhatsAppPhone("০১৭১১-২২৩৩৪৪")).toBe("8801711223344");
+    expect(normalizeSupplierPhone("০১৭১১-২২৩৩৪৪")).toBe("8801711223344");
 
     const readyJob = makeJob({
       id: "MD-1050",
@@ -60,6 +74,39 @@ describe("Bengali numeral phone normalization across core customer & audit modul
 
     const intakeUrl = buildIntakeWhatsAppUrl(readyJob, SHOP_CONTACT);
     expect(intakeUrl.startsWith("https://wa.me/8801711223344?text=")).toBe(true);
+  });
+
+  it("builds valid wa.me URLs for Bengali phones in partsRma and repairQuotations", () => {
+    const rma = createPartsRmaEntry(
+      {
+        part_name: "OLED Display",
+        device_model: "Redmi Note 11",
+        supplier_name: "Dhaka Parts",
+        supplier_phone: "০১৮১২-৫৫৬৬৭৭",
+        unit_cost: 1200,
+        qty: 1,
+        defect_reason: "touch_dead",
+      },
+      []
+    );
+    const rmaUrl = buildSupplierRmaWhatsAppUrl(rma);
+    expect(rmaUrl?.startsWith("https://wa.me/8801812556677?text=")).toBe(true);
+
+    const quote = createRepairQuotation(
+      {
+        customer_name: "রহিম মিয়া",
+        customer_phone: "০১৭১১-২২৩৩৪৪",
+        channel: "retail",
+        device_model: "Redmi Note 11",
+        problem_summary: "Display Change",
+        estimated_parts_cost: 900,
+        quoted_charge: 1800,
+        warranty_days: 30,
+      },
+      []
+    );
+    const quoteUrl = buildQuotationWhatsAppUrl(quote);
+    expect(quoteUrl?.startsWith("https://wa.me/8801711223344?text=")).toBe(true);
   });
 
   it("deduplicates Bengali and English phone numbers in customerRetention, qualityAudit, and avoids false phone warnings in dataHealthAudit", () => {

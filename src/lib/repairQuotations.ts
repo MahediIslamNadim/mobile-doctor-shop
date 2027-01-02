@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { todayDateKey } from "./format";
 
 export type QuoteChannel = "b2b" | "retail";
@@ -245,7 +246,7 @@ export function buildQuotationWhatsAppUrl(
   quote: RepairQuotation,
   shopName = "Mobile Doctor"
 ): string | null {
-  const digits = quote.customer_phone.replace(/\D/g, "");
+  const digits = extractAsciiDigits(quote.customer_phone);
   if (digits.length < 10) return null;
   const intl = digits.startsWith("880")
     ? digits

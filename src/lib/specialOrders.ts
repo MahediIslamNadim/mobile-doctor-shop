@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { todayDateKey } from "./format";
 
 export type SpecialOrderStatus =
@@ -269,7 +270,7 @@ export function filterSpecialOrders(
 }
 
 export function normalizeBdWhatsAppPhone(rawPhone: string): string | null {
-  const digits = rawPhone.replace(/\D/g, "");
+  const digits = extractAsciiDigits(rawPhone);
   if (!digits) return null;
   if (digits.length === 11 && digits.startsWith("01")) {
     return `88${digits}`;

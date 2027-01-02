@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { RepairJob } from "./types";
 import { todayDateKey } from "./format";
 
@@ -274,7 +275,7 @@ export function saveAllQcRecords(records: Record<string, JobQcRecord>): void {
 }
 
 export function normalizeBdPhoneForWhatsApp(raw: string): string {
-  const digits = raw.replace(/\D/g, "");
+  const digits = extractAsciiDigits(raw);
   if (!digits) return "";
   if (digits.startsWith("880") && digits.length >= 13) return digits;
   if (digits.startsWith("01") && digits.length === 11) return `88${digits}`;

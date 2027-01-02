@@ -1,3 +1,4 @@
+import { extractAsciiDigits } from "./textNormalize";
 import { sanitizeCsvCell } from "./csvSafe";
 import { InventoryPart, PART_CATEGORY_LABELS, PartCategory } from "./types";
 
@@ -79,7 +80,7 @@ export const DEFAULT_WHOLESALE_SUPPLIERS: WholesaleSupplier[] = [
 ];
 
 export function normalizeBdPhoneForWhatsApp(phone: string): string | null {
-  const digits = (phone || "").replace(/\D/g, "");
+  const digits = extractAsciiDigits(phone);
   if (!digits) return null;
   if (digits.startsWith("880") && digits.length >= 13) {
     return digits;
